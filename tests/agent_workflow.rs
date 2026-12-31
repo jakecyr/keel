@@ -789,3 +789,126 @@ fn workspace_results_keep_success_failure_and_missing_evidence_separate() {
         work.json_mode(".", &verify, false, true);
     }
 }
+
+#[test]
+fn local_graph_resolution_pins_all_files_and_respects_grants_and_scope() {
+    let w = Work::new();
+    w.json(".", &["init", "app", "--json"], true);
+    let package = r#"{"schema":1,"name":"score","sources":["vendor/count.keel","vendor/first.keel"],"dependencies":{"metrics":"vendor/metrics.keel"}}"#;
+    w.write("app/score.package.json", package);
+    w.write(
+        "app/vendor/count.keel",
+        "fn count(x:Int)->Int{return metrics.double(x)}",
+    );
+    w.write(
+        "app/vendor/first.keel",
+        "pub fn first(x:Int)->Int{return count(x)+1}",
+    );
+    let lib = "package metrics {pub fn double(x:Int)->Int{return x*2}}";
+    w.write("app/vendor/metrics.keel", lib);
+    let add = ["pkg", "add", "score", "score.package.json", "--json"];
+    let plan = w.json("app", &add, true);
+    assert_eq!(plan["changes"].as_array().unwrap().len(), 2);
+    let why = w.json("app", &["pkg", "why", "metrics", "--json"], true);
+    assert_eq!(why["packages"][0]["required_by"], json!(["score"]));
+    assert_eq!(why["packages"][0]["direct"], false);
+    w.write(
+        "app/tests/acceptance.keel",
+        "test \"score\" { assert score.first(2)==5 }\n",
+    );
+    w.json("app", &["test", "--engine", "both", "--json"], true);
+    w.write("app/vendor/metrics.keel", &format!("{lib}\n"));
+    w.json("app", &["check", "--json"], false);
+    w.json("app", &["pkg", "update", "score", "--json"], false);
+    w.json("app", &["pkg", "update", "metrics", "--json"], true);
+    let lock = w.read("app/keel.lock");
+    w.write(
+        "app/score.package.json",
+        &package.replace(
+            "\"metrics\":\"vendor/metrics.keel\"",
+            "\"score\":\"score.package.json\"",
+        ),
+    );
+    w.json("app", &["lock", "--json"], false);
+    assert_eq!(lock, w.read("app/keel.lock"));
+    w.write("app/score.package.json", package);
+    w.write("app/keel.json",r#"{"schema":1,"name":"app","entry":"src/main.keel","tests":["tests/acceptance.keel"],"test_dependencies":{"score":"score.package.json"},"package_grants":{}}"#);
+    w.json("app", &["lock", "--json"], true);
+    w.write("app/src/main.keel", "fn main(){ score.first(2) }");
+    w.json("app", &["check", "--json"], false);
+    w.write("app/src/main.keel", "fn main(){}");
+    w.write("app/vendor/metrics.keel","package metrics {pub fn double(x:Int)->Int{return x*2} fn privileged() effects {env.read} {}}");
+    let error = w.json("app", &["lock", "--json"], false);
+    assert!(error.to_string().contains("package_grant"), "{error}");
+}
+
+#[test]
+fn function_measurements_check_each_result_and_refuse_effects() {
+    let w = Work::new();
+    w.write("math.keel", "pub fn double(n:Int)->Int{return n*2}");
+    let mut args = [
+        "bench",
+        "math.keel",
+        "--function",
+        "double",
+        "--input",
+        "-5",
+        "--expect",
+        "-10",
+        "--iterations",
+        "50",
+        "--samples",
+        "2",
+        "--json",
+    ];
+    let report = w.json(".", &args, true);
+    assert_eq!(report["iterations_per_sample"], 50);
+    assert_eq!(report["samples_us"].as_array().unwrap().len(), 2);
+    args[7] = "-9";
+    assert_eq!(w.json(".", &args, false)["status"], "FAILED");
+    w.write(
+        "math.keel",
+        "pub fn double(n:Int)->Int effects {env.read} {return n*2}",
+    );
+    w.json(".", &args, false);
+    w.write(
+        "math.keel",
+        "fn main() effects {io.stdout} {io.println(\"no\")}",
+    );
+    w.json(".", &["build", "math.keel", "--pgo", "--json"], false);
+}
+
+#[test]
+fn agents_can_select_local_versions_and_inspect_a_type() {
+    let w = Work::new();
+    w.write(
+        "app.keel",
+        "struct Pair<A,B>{a:A,b:B} fn main(){let pair=Pair<Int,Bool>(1,true)}",
+    );
+    let selector = format!("+{}", env!("CARGO_PKG_VERSION"));
+    let report = w.json_mode(
+        ".",
+        &[
+            &selector,
+            "agent",
+            "context",
+            "app.keel",
+            "--compact",
+            "--symbol",
+            "Pair<Int,Bool>",
+            "--json",
+        ],
+        true,
+        true,
+    );
+    assert_eq!(
+        report["type"]["members"],
+        json!([["a", "Int"], ["b", "Bool"]])
+    );
+    w.json(".", &["+../local", "check", "app.keel", "--json"], false);
+    w.json(
+        ".",
+        &[&selector, &selector, "check", "app.keel", "--json"],
+        false,
+    );
+}

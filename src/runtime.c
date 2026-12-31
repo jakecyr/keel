@@ -11,11 +11,13 @@
 #include <errno.h>
 #include <signal.h>
 #include <unistd.h>
+#ifndef KEEL_CORE_ONLY
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <netinet/in.h>
 #include <fcntl.h>
 #include <poll.h>
+#endif
 
 /* Keep external linkage for the entire generated call graph. Apple Clang
    21 otherwise eliminates a necessary range check when specializing a
@@ -46,6 +48,36 @@ static void k_fail(const char *kind, size_t offset) {
     fprintf(stderr, "{\"kind\":\"%s\",\"offset\":%zu,\"has_value\":%s,\"value\":%" PRId64 "}\n", kind, offset, k_has_value ? "true" : "false", k_case_value);
     exit(strcmp(kind, "hole_reached") == 0 ? 3 : 1);
 }
+static int64_t k_narrow(int64_t x,int64_t lo,int64_t hi,size_t at) {
+    if (x < lo || x > hi) k_fail("overflow",at);
+    return x;
+}
+static double k_float(double x,size_t at) {
+    if (!__builtin_isfinite(x)) k_fail("overflow",at);
+    return x;
+}
+static double k_from_integer(int64_t x) { return (double)x; }
+static int64_t k_truncate(double x,size_t at) {
+    if (x < -0x1p63 || x >= 0x1p63) k_fail("overflow",at);
+    return (int64_t)x;
+}
+static int64_t k_float_bits(double x) {
+    int64_t bits;
+    _Static_assert(sizeof(bits)==sizeof(x),"Keel needs binary64 doubles");
+    memcpy(&bits,&x,sizeof(x));
+    return bits;
+}
+static int64_t k_byte_at(KText t,int64_t index,size_t at) {
+    if (index < 0 || (uint64_t)index >= t.len) k_fail("bounds",at);
+    return (unsigned char)t.ptr[index];
+}
+static int64_t k_byte_sum(KText t,int64_t start,int64_t end,size_t at) {
+    if (start < 0 || start > end || (uint64_t)end > t.len) k_fail("bounds",at);
+    uint64_t sum=0;
+    for (int64_t i=start;i<end;++i) sum+=(unsigned char)t.ptr[i];
+    if (sum > INT64_MAX) k_fail("overflow",at);
+    return (int64_t)sum;
+}
 /* Only test workers call this. Never interpolate a program string into a report. */
 static void k_operand(int type, int64_t n) {
     switch (type) {
@@ -55,6 +87,7 @@ static void k_operand(int type, int64_t n) {
     case 3: fprintf(stderr, "{\"length\":%" PRId64 "}", n); break;
     case 4: fputs(n ? "\"Some\"" : "\"None\"", stderr); break;
     case 5: fputs(n ? "\"Ok\"" : "\"Err\"", stderr); break;
+    case 6: { double x; memcpy(&x,&n,sizeof(x)); fprintf(stderr,"%.17g",x); break; }
     default: fputs("null", stderr);
     }
 }
@@ -199,8 +232,40 @@ static KTextResult k_text_error(const char *message) { return k_text_err((KText)
 static void k_text_result_drop(KTextResult *r) { k_drop(&r->value); k_drop(&r->error); *r=(KTextResult){0}; }
 static KTextResult k_text_result_move(KTextResult *r) { KTextResult out=*r; *r=(KTextResult){0}; return out; }
 static bool k_text_result_equal(KTextResult a,KTextResult b) { return a.ok==b.ok && k_equal(a.ok?a.value:a.error,b.ok?b.value:b.error); }
-#define k_drop(value) _Generic((value), KText*: k_drop, KList*: k_list_drop, KResult*: k_result_drop, KTextResult*: k_text_result_drop)(value)
-#define k_move(value) _Generic((value), KText*: k_move, KList*: k_list_move, KResult*: k_result_move, KTextResult*: k_text_result_move)(value)
+/* Single-owner, bounded FIFO. A task wave publishes only after every
+   worker joins. No mutable state crosses a thread boundary. */
+typedef struct { KList storage; size_t head, len; bool closed; } KChannel;
+static KChannel k_channel_new(int64_t cap, size_t at) {
+    if (cap < 1 || cap > 65536) k_fail("channel_capacity",at);
+    int64_t *data = calloc((size_t)cap,sizeof(int64_t));
+    if (!data) k_fail("allocation_failed",at);
+    return (KChannel){.storage={data,(size_t)cap,(size_t)cap}};
+}
+static void k_channel_drop(KChannel *q) { k_list_drop(&q->storage); *q=(KChannel){0}; }
+static KChannel k_channel_move(KChannel *q) { KChannel out=*q; *q=(KChannel){0}; return out; }
+static bool k_channel_send(KChannel *q, int64_t n) {
+    if (q->closed || q->len == q->storage.len) return false;
+    q->storage.ptr[(q->head + q->len) % q->storage.len] = n;
+    q->len++;
+    return true;
+}
+static KOption k_channel_receive(KChannel *q) {
+    if (!q->len) return k_none();
+    int64_t n = q->storage.ptr[q->head];
+    q->head = (q->head+1) % q->storage.len;
+    q->len--;
+    return k_some(n);
+}
+static void k_channel_close(KChannel *q) { q->closed=true; }
+static bool k_channel_closed(KChannel q) { return q.closed; }
+static int64_t k_channel_len(KChannel q) { return (int64_t)q.len; }
+static bool k_channel_equal(KChannel a,KChannel b) {
+    if (a.closed!=b.closed || a.storage.len!=b.storage.len || a.len!=b.len) return false;
+    while (a.len) if (k_channel_receive(&a).value!=k_channel_receive(&b).value) return false;
+    return true;
+}
+#define k_drop(value) _Generic((value), KText*: k_drop, KChannel*: k_channel_drop, KList*: k_list_drop, KResult*: k_result_drop, KTextResult*: k_text_result_drop)(value)
+#define k_move(value) _Generic((value), KText*: k_move, KChannel*: k_channel_move, KList*: k_list_move, KResult*: k_result_move, KTextResult*: k_text_result_move)(value)
 static KText k_response(int64_t status, KText body) {
     if (status < 100 || status > 599) k_fail("invalid_http_status", 0);
     const char *reason = status == 200 ? "OK" : status == 404 ? "Not Found" : status == 405 ? "Method Not Allowed" : "Response";
@@ -216,6 +281,7 @@ static KText k_body(KText response) {
     return k_alloc(0);
 }
 /* Shared bounded host helpers are defined in stdlib.c. */
+#ifndef KEEL_CORE_ONLY
 static int64_t k_millis(void);
 static bool k_wait_fd(int fd, short events, int64_t deadline);
 static bool k_utf8(KText text);
@@ -277,6 +343,7 @@ static void k_serve(int64_t port, KText (*handler)(KText)) {
         k_send_all(client,response); k_drop(&response); close(client);
     }
 }
+#endif
 static uint64_t k_random(uint64_t *state) { uint64_t x=*state; x^=x<<13; x^=x>>7; x^=x<<17; return *state=x; }
 static int64_t k_generate(uint64_t *state, size_t i, int64_t min, int64_t max) {
     if(i==0) return min; if(i==1) return max;

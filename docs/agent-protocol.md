@@ -132,11 +132,13 @@ The two flags are independent.
   an exact match of every object key can also restore the linked worker.
   Check `build.reused_test_worker`. Its cases still run under the requested
   seed and limits unless historical passes are requested separately.
-  Small programs get one object per declaration plus a
-  driver. Larger projects group declarations to limit compiler invocations.
+  With standard include settings, up to eight selected functions and tests
+  compile as one unit. A warm run checks the recorded system header contents
+  and executable digest before launch. With custom include settings the
+  compiler preprocesses the headers afresh. Larger projects group declarations to limit compiler invocations.
   Global state lives in the driver, including permission checks and test services.
   The key includes the Keel executable, C toolchain, flags, expanded system
-  headers, runtime, signatures and generated code. A change in byte offsets
+  headers or their fingerprints, runtime, signatures and generated code. A change in byte offsets
   can invalidate later objects. Inspect `build.compiled_objects`,
   `build.reused_objects` and `build.elapsed_us`. Cold builds can be slower.
 - `--reuse-tests` restores completed passes only. Each key covers the exact test,
@@ -185,3 +187,32 @@ resulting executable the same way. It counts Keel function entries, runtime
 allocation requests and requested bytes, including reallocations. These are
 neither peak live bytes nor allocations internal to third-party libraries.
 Instrumentation adds overhead. Measure performance with an ordinary build.
+
+## Native tuning and function timing
+
+Set `KEEL_NATIVE_PROFILE` to `dev` for -O0, `release` for the default
+-O2 with debug information, `speed` for -O3 with link-time optimization,
+or `size` for -Os with link-time optimization. LTO needs linker support.
+Numeric checks remain active. Build and benchmark JSON records the flags.
+
+```sh
+keel bench . --function score --input 7 --expect 14 --iterations 10000 --samples 9 --json
+KEEL_NATIVE_PROFILE=speed keel build . --pgo -o build/trained --json
+```
+
+The function form needs a public pure fn(Int) returning Int. Each sample
+checks every invocation against the supplied result. Timings include process
+startup. Compare the same iteration count and host. A mismatch fails the run.
+
+Optional `--pgo` on build or bench executes the pure entry point once without
+host permissions and compiles again using the resulting profile. It requires
+Clang with its profiling runtime and matching llvm-profdata (via xcrun on
+macOS). Training is limited to five seconds on build, or the benchmark timeout
+on bench. Build training cannot combine with --profile or --incremental.
+The compiler discards training files. Use a representative workload and
+measure the result before adopting an optimization profile.
+
+Use `keel agent context . --compact --symbol TYPE --json` to fetch a data
+declaration or field trait. Quote a concrete instantiation such as
+`'Pair<Int,Text>'` in the shell. The response includes field types and names
+for referenced nominal types, along with the project revision.

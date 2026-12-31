@@ -20,7 +20,11 @@ struct Manifest {
     #[serde(default)]
     tests: Vec<String>,
     #[serde(default)]
-    dependencies: std::collections::BTreeMap<String, String>,
+    dependencies: crate::dependencies::Edges,
+    #[serde(default)]
+    test_dependencies: crate::dependencies::Edges,
+    #[serde(default)]
+    package_grants: Option<std::collections::BTreeMap<String, Vec<String>>>,
 }
 pub struct Part {
     pub path: PathBuf,
@@ -31,6 +35,7 @@ pub struct Part {
     pub dependency: bool,
 }
 pub struct Project {
+    pub policy: crate::dependencies::Policy,
     pub source: String,
     pub parts: Vec<Part>,
     pub inputs: Vec<PathBuf>,
@@ -75,6 +80,7 @@ impl Project {
             None
         };
         let mut project = Self {
+            policy: Default::default(),
             source: String::new(),
             parts: Vec::new(),
             inputs: Vec::new(),
@@ -130,61 +136,27 @@ impl Project {
             .map_err(|e| e.to_string())?;
             let mut paths = Vec::new();
             let mut seen = BTreeSet::new();
-            if update || !config.dependencies.is_empty() {
-                let mut pinned = json!({});
+            project.policy.grants = config.package_grants;
+            if update || !config.dependencies.is_empty() || !config.test_dependencies.is_empty() {
                 let lockfile = root.join("keel.lock");
-                for (alias, relative) in &config.dependencies {
-                    let (path, source) = if let Some(name) = relative.strip_prefix("keel:") {
-                        if name != alias {
-                            return Err("bundled package name must match its alias".into());
+                let mut resolver = crate::dependencies::Resolver {
+                    root: &root,
+                    project: &mut project,
+                    seen: &mut seen,
+                    active: BTreeSet::new(),
+                };
+                for (normal, edges) in [
+                    (true, &config.dependencies),
+                    (false, &config.test_dependencies),
+                ] {
+                    for (alias, path) in edges {
+                        if !resolver.project.policy.direct.insert(alias.clone()) {
+                            return Err("duplicate dependency across scopes".into());
                         }
-                        (
-                            PathBuf::from(relative),
-                            crate::packages::bundled(name)?.to_owned(),
-                        )
-                    } else {
-                        let path = Path::new(relative);
-                        if path.is_absolute()
-                            || path
-                                .components()
-                                .any(|p| matches!(p, std::path::Component::ParentDir))
-                        {
-                            return Err("package paths must stay inside the project".into());
-                        }
-                        let path = fs::canonicalize(root.join(relative))
-                            .map_err(|e| format!("{relative}: {e}"))?;
-                        if !path.starts_with(&root)
-                            || !seen.insert(path.clone())
-                            || files::aliases(&lockfile, &path)
-                        {
-                            return Err(format!(
-                                "duplicate, reserved or escaping package path: {relative}"
-                            ));
-                        }
-                        let source = files::read(&path, files::SOURCE_LIMIT)?;
-                        project.inputs.push(path.clone());
-                        (path, source)
-                    };
-                    crate::packages::validate(&source, alias, relative)?;
-                    pinned[alias] =
-                        json!({"path":relative,"sha256":crate::cache::digest(source.as_bytes())});
-                    let start = project.source.len();
-                    project.source.push_str(&source);
-                    let end = project.source.len();
-                    project.source.push('\n');
-                    if project.source.len() > files::SOURCE_LIMIT {
-                        return Err("project exceeds 4 MiB source limit".into());
+                        resolver.resolve(alias, path, normal)?;
                     }
-                    project.parts.push(Part {
-                        path,
-                        source,
-                        start,
-                        end,
-                        protected: true,
-                        dependency: true,
-                    });
                 }
-                let expected = json!({"schema":1,"packages":pinned});
+                let expected = json!({"schema":1,"packages":project.policy.pins});
                 if update {
                     lock = Some((lockfile, expected));
                 } else {
@@ -258,6 +230,16 @@ impl Project {
         if project.manifest.is_none() {
             project.source = project.parts[0].source.clone();
         }
+        if (project.policy.normal.len() != project.policy.pins.len()
+            || project
+                .policy
+                .pins
+                .values()
+                .any(|p| p.get("dependencies").is_some()))
+            && let Ok((_, analysis)) = crate::checked(&project.source)
+        {
+            project.policy.validate(&analysis)?;
+        }
         let proposed_lock = if update {
             let (path, expected) = lock.ok_or("keel lock requires a manifest project")?;
             files::protect(&path, &project.inputs)?;
@@ -276,6 +258,9 @@ impl Project {
                 }
             }
             let data = format!("{}\n", serde_json::to_string_pretty(&expected).unwrap());
+            if data.len() > files::SOURCE_LIMIT {
+                return Err("package lock exceeds size limit".into());
+            }
             Some((path, data))
         } else {
             None
@@ -321,16 +306,23 @@ fn protected_source(path: &Path) -> Result<bool> {
         if manifest.is_file() {
             let config: Manifest = serde_json::from_str(&files::read(&manifest, 64 * 1024)?)
                 .map_err(|e| format!("invalid containing project manifest: {e}"))?;
-            return Ok(config
+            if config
                 .tests
                 .iter()
-                .chain(
-                    config
-                        .dependencies
-                        .values()
-                        .filter(|v| !v.starts_with("keel:")),
-                )
-                .any(|test| files::aliases(path, &parent.join(test))));
+                .any(|test| files::aliases(path, &parent.join(test)))
+            {
+                return Ok(true);
+            }
+            if !config.dependencies.is_empty() || !config.test_dependencies.is_empty() {
+                let project = Project::load(&manifest)?;
+                if project
+                    .parts
+                    .iter()
+                    .any(|part| part.dependency && files::aliases(path, &part.path))
+                {
+                    return Ok(true);
+                }
+            }
         }
     }
     Ok(false)

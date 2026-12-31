@@ -5,9 +5,19 @@ use std::fmt::Write;
 
 fn ctype(ty: Type) -> &'static str {
     match ty {
+        Type::Float => "double",
+        Type::Narrow(w) => match w {
+            Width::I8 => "int8_t",
+            Width::I16 => "int16_t",
+            Width::I32 => "int32_t",
+            Width::U8 => "uint8_t",
+            Width::U16 => "uint16_t",
+            Width::U32 => "uint32_t",
+        },
         Type::Int => "int64_t",
         Type::Bool => "bool",
         Type::Text => "KText",
+        Type::ChannelInt => "KChannel",
         Type::ListInt => "KList",
         Type::OptionInt => "KOption",
         Type::ResultIntText => "KResult",
@@ -19,9 +29,11 @@ fn ctype(ty: Type) -> &'static str {
 // Generic parameters and data members share the same representation.
 fn cell_type(ty: Type) -> Option<(&'static str, &'static str)> {
     Some(match ty {
-        Type::Int => ("K_INT", "integer"),
+        Type::Float => ("K_FLOAT", "real"),
+        Type::Int | Type::Narrow(_) => ("K_INT", "integer"),
         Type::Bool => ("K_BOOL", "boolean"),
         Type::Text => ("K_TEXT", "text"),
+        Type::ChannelInt => ("K_CHANNEL", "channel"),
         Type::ListInt => ("K_LIST", "list"),
         Type::OptionInt => ("K_OPTION", "option"),
         Type::ResultIntText => ("K_RESULT", "result"),
@@ -50,7 +62,7 @@ pub fn cstring(text: &str) -> String {
     out.push('"');
     out
 }
-fn number(value: i64) -> String {
+pub(crate) fn number(value: i64) -> String {
     if value == i64::MIN {
         "INT64_MIN".into()
     } else if value < 0 {
@@ -150,11 +162,21 @@ impl<'a> Emitter<'a> {
             writeln!(self.code, "    k_drop(&{name});").unwrap();
         }
     }
+    fn integer(&mut self, ty: Type, value: String, at: usize) -> Value {
+        let expr = if let Type::Narrow(w) = ty {
+            let (lo, hi) = w.bounds();
+            format!("k_narrow({value},{lo},{hi},{at})")
+        } else {
+            value
+        };
+        self.assign_temp(ty, expr)
+    }
     fn expr(&mut self, e: &Expr) -> Value {
         self.evaluate(e, false)
     }
     fn evaluate(&mut self, e: &Expr, observe: bool) -> Value {
         match &e.kind {
+            ExprKind::Float(n) => self.assign_temp(Type::Float, format!("{n:.17e}")),
             ExprKind::Int(n) => self.assign_temp(Type::Int, number(*n)),
             ExprKind::Bool(b) => self.assign_temp(Type::Bool, b.to_string()),
             ExprKind::Text(s) => self.assign_temp(
@@ -206,7 +228,10 @@ impl<'a> Emitter<'a> {
                 if op == "!" {
                     self.assign_temp(Type::Bool, format!("!{}", v.name))
                 } else {
-                    self.assign_temp(Type::Int, format!("k_sub(0,{}, {})", v.name, e.at))
+                    if v.ty == Type::Float {
+                        return self.assign_temp(v.ty, format!("-{}", v.name));
+                    }
+                    self.integer(v.ty, format!("k_sub(0,{}, {})", v.name, e.at), e.at)
                 }
             }
             ExprKind::Binary(op, left, right) => {
@@ -233,25 +258,46 @@ impl<'a> Emitter<'a> {
                         ));
                     } else {
                         let (kind, field) = match a.ty {
-                            Type::Int => (0, ""),
+                            Type::Float => (6, ""),
+                            Type::Int | Type::Narrow(_) => (0, ""),
                             Type::Bool => (1, ""),
                             Type::Text => (2, ".len"),
-                            Type::ListInt => (3, ".len"),
+                            Type::ChannelInt | Type::ListInt => (3, ".len"),
                             Type::OptionInt => (4, ".some"),
                             Type::ResultIntText | Type::ResultTextText => (5, ".ok"),
                             _ => unreachable!(),
                         };
-                        self.comparison = Some(format!(
-                            r#""{op}",{kind},{}{field},{}{field}"#,
-                            a.name, b.name
+                        if a.ty == Type::Float {
+                            self.comparison = Some(format!(
+                                r#""{op}",6,k_float_bits({}),k_float_bits({})"#,
+                                a.name, b.name
+                            ));
+                        } else {
+                            self.comparison = Some(format!(
+                                r#""{op}",{kind},{}{field},{}{field}"#,
+                                a.name, b.name
+                            ));
+                        }
+                    }
+                }
+                if a.ty == Type::Float && matches!(op.as_str(), "+" | "-" | "*" | "/") {
+                    if op == "/" {
+                        self.line(format!(
+                            "if ({} == 0.0) k_fail(\"division_by_zero\",{});",
+                            b.name, e.at
                         ));
                     }
+                    return self.assign_temp(
+                        Type::Float,
+                        format!("k_float({} {op} {},{})", a.name, b.name, e.at),
+                    );
                 }
                 if matches!(
                     a.ty,
                     Type::Named(_)
                         | Type::Generic(_)
                         | Type::Text
+                        | Type::ChannelInt
                         | Type::ListInt
                         | Type::OptionInt
                         | Type::ResultIntText
@@ -260,6 +306,7 @@ impl<'a> Emitter<'a> {
                     let equal = match a.ty {
                         Type::Generic(_) | Type::Named(_) => "k_field_equal",
                         Type::Text => "k_equal",
+                        Type::ChannelInt => "k_channel_equal",
                         Type::ListInt => "k_list_equal",
                         Type::OptionInt => "k_option_equal",
                         Type::ResultIntText => "k_result_equal",
@@ -284,13 +331,23 @@ impl<'a> Emitter<'a> {
                     "%" => Some("k_rem"),
                     _ => None,
                 } {
-                    self.assign_temp(
-                        Type::Int,
+                    self.integer(
+                        a.ty,
                         format!("{fun}({}, {}, {})", a.name, b.name, e.at),
+                        e.at,
                     )
                 } else {
                     self.assign_temp(Type::Bool, format!("{} {op} {}", a.name, b.name))
                 }
+            }
+            ExprKind::Call(name, args)
+                if name
+                    .split_once('.')
+                    .and_then(|(n, _)| Width::parse(n))
+                    .is_some() =>
+            {
+                let v = self.expr(&args[0]);
+                self.integer(builtin(name).unwrap().result, v.name, e.at)
             }
             ExprKind::Call(name, args) if name == "hole" => {
                 let ty = self
@@ -318,7 +375,7 @@ impl<'a> Emitter<'a> {
                 let bit = self.targets.iter().position(|s| s == label).unwrap();
                 self.assign_temp(Type::Unit, format!("k_reached |= UINT64_C(1) << {bit}"))
             }
-            ExprKind::Call(name, args) if name == "task.scope" => {
+            ExprKind::Call(name, args) if name == "task.scope" || name == "task.publish" => {
                 let input = self.expr(&args[0]);
                 let ExprKind::Var(worker) = &args[1].kind else {
                     unreachable!()
@@ -330,7 +387,12 @@ impl<'a> Emitter<'a> {
                 self.assign_temp(
                     Type::ResultIntText,
                     format!(
-                        "k_task_scope({},{},{},{},{},&{},{})",
+                        "{}({},{},{},{},{},&{},{})",
+                        if name == "task.publish" {
+                            "k_task_publish"
+                        } else {
+                            "k_task_scope"
+                        },
                         input.name,
                         symbol(worker),
                         width.name,
@@ -340,6 +402,49 @@ impl<'a> Emitter<'a> {
                         self.tests
                     ),
                 )
+            }
+            ExprKind::Transform {
+                op,
+                input,
+                seed,
+                item,
+                body,
+            } => {
+                let values = self.expr(input);
+                let output = if let Some((acc, init)) = seed {
+                    let init = self.expr(init);
+                    let out = self.assign_temp(Type::Int, init.name);
+                    self.env.insert(acc.clone(), out.clone());
+                    out
+                } else {
+                    self.assign_temp(Type::ListInt, "k_list_new()".into())
+                };
+                let i = self.slot(Type::Int, false).name;
+                self.line(format!(
+                    "for ({i}=0; {i}<k_list_len({}); ++{i}) {{",
+                    values.name
+                ));
+                let x = self.assign_temp(Type::Int, format!("{}.ptr[{i}]", values.name));
+                self.env.insert(item.clone(), x.clone());
+                let begin = self.temporary.len();
+                let value = self.expr(body);
+                match op.as_str() {
+                    "list.fold" => self.line(format!("{} = {};", output.name, value.name)),
+                    "list.map" => {
+                        self.line(format!("k_list_push(&{},{});", output.name, value.name))
+                    }
+                    _ => self.line(format!(
+                        "if ({}) k_list_push(&{},{});",
+                        value.name, output.name, x.name
+                    )),
+                }
+                self.drop_temps(begin);
+                self.line("}");
+                self.env.remove(item);
+                if let Some((acc, _)) = seed {
+                    self.env.remove(acc);
+                }
+                output
             }
             ExprKind::Call(name, args) if name == "parallel.map" => {
                 let values = self.expr(&args[0]);
@@ -427,6 +532,16 @@ impl<'a> Emitter<'a> {
                         "tcp.exchange" => "k_tcp_exchange",
                         "udp.exchange" => "k_udp_exchange",
                         "websocket.exchange" => "k_websocket_exchange",
+                        "channel.new" => "k_channel_new",
+                        "channel.try_send" => "k_channel_send",
+                        "channel.try_receive" => "k_channel_receive",
+                        "channel.close" => "k_channel_close",
+                        "channel.closed" => "k_channel_closed",
+                        "channel.len" => "k_channel_len",
+                        "float.from_int" => "k_from_integer",
+                        "float.to_int" => "k_truncate",
+                        "bytes.at" => "k_byte_at",
+                        "bytes.sum" => "k_byte_sum",
                         "text.clone" => "k_clone",
                         "text.concat" => "k_concat",
                         "text.count_byte" => "k_count_byte",
@@ -522,7 +637,11 @@ impl<'a> Emitter<'a> {
                 if target.starts_with("k_mock_")
                     || matches!(
                         name.as_str(),
-                        "list.at"
+                        "channel.new"
+                            | "float.to_int"
+                            | "bytes.at"
+                            | "bytes.sum"
+                            | "list.at"
                             | "list.set"
                             | "list.sum"
                             | "test.advance_clock"
@@ -554,7 +673,8 @@ impl<'a> Emitter<'a> {
                 self.assign_temp(Type::ListInt, format!("k_list_input({max})"))
             }
             Domain::Record(id, fields) => {
-                let v = self.assign_temp(Type::Named(*id), format!("k_data(0,{})", fields.len()));
+                let v =
+                    self.assign_temp(Type::Named(*id), format!("k_data({id},{})", fields.len()));
                 for (i, (_, field)) in fields.iter().enumerate() {
                     let child = self.input(field);
                     self.line(format!(
@@ -570,6 +690,11 @@ impl<'a> Emitter<'a> {
     fn data_expr(&mut self, op: DataOp, args: &[Expr]) -> Value {
         match op {
             DataOp::Construct(id, tag, _) => {
+                let tag = if self.program.types[id].tagged {
+                    tag
+                } else {
+                    id
+                };
                 let out =
                     self.assign_temp(Type::Named(id), format!("k_data({tag},{})", args.len()));
                 for (i, arg) in args.iter().enumerate() {
@@ -582,9 +707,29 @@ impl<'a> Emitter<'a> {
                 }
                 out
             }
-            DataOp::Field(_, index, ty) => {
+            DataOp::Field(id, index, ty) => {
                 let data = self.expr(&args[0]);
-                let cell = format!("{}.as.data->fields[{index}]", data.name);
+                let member = if self.program.types[id].is_trait {
+                    // Struct tags are nominal IDs. Resolve a projection without
+                    // requiring a common field order or allocating a view.
+                    let field = &self.program.types[id].members[index];
+                    let offset = self.slot(Type::Int, false);
+                    self.line(format!("switch ({}.as.data->tag) {{", data.name));
+                    for (i, t) in self.program.types.iter().enumerate() {
+                        if !t.is_trait
+                            && !t.tagged
+                            && t.parameters.is_empty()
+                            && let Some(pos) = t.members.iter().position(|m| m == field)
+                        {
+                            self.line(format!("case {i}: {}={pos}; break;", offset.name));
+                        }
+                    }
+                    self.line("default: k_fail(\"trait_projection\",0); }");
+                    offset.name
+                } else {
+                    index.to_string()
+                };
+                let cell = format!("{}.as.data->fields[{member}]", data.name);
                 let copy = if ty.owned() {
                     format!("k_field_clone({cell})")
                 } else {
@@ -842,7 +987,7 @@ impl<'a> Emitter<'a> {
         )
     }
 }
-fn symbol(name: &str) -> String {
+pub(crate) fn symbol(name: &str) -> String {
     match name.split_once('.') {
         Some((namespace, local)) => format!("kp_{}_{namespace}_{local}", namespace.len()),
         None => format!("f_{name}"),
@@ -905,15 +1050,41 @@ impl Modules {
     }
 }
 pub fn modules(program: &Program, analysis: &Analysis, tests: bool) -> Modules {
-    let mut out = include_str!("runtime.c").to_string();
+    // Pure tests need neither network/process adapters nor their headers.
+    let core = tests
+        && !analysis.calls.is_empty()
+        && program
+            .tests
+            .iter()
+            .all(|t| t.fixtures.is_empty() && t.clock_start_ms.is_none())
+        && program.functions.iter().all(|f| f.effects.is_empty())
+        && analysis.calls.values().flatten().all(|n| {
+            !n.contains('.')
+                || n.starts_with(|c: char| c.is_ascii_uppercase())
+                || matches!(
+                    n.split_once('.').unwrap().0,
+                    "text" | "list" | "option" | "result" | "float" | "channel" | "int"
+                )
+                || (n != "parallel.map" && builtin(n).is_none())
+        });
+    let mut out = if core {
+        String::from("#define KEEL_CORE_ONLY 1\n")
+    } else {
+        String::new()
+    };
+    out.push_str(include_str!("runtime.c"));
     if !program.types.is_empty() || program.functions.iter().any(|f| !f.generics.is_empty()) {
         out.push_str(include_str!("data.c"));
     }
     if uses_builtin(analysis, "text.count_byte") || uses_builtin(analysis, "list.count") {
         out.push_str(include_str!("simd.c"));
     }
-    out.push_str(include_str!("stdlib.c"));
-    if uses_builtin(analysis, "task.scope") {
+    if core {
+        out.push_str("\nstatic void k_std_init(void) {}\n");
+    } else {
+        out.push_str(include_str!("stdlib.c"));
+    }
+    if uses_builtin(analysis, "task.scope") || uses_builtin(analysis, "task.publish") {
         out.push_str(include_str!("tasks.c"));
     }
     let simulated_clock = tests
@@ -924,10 +1095,14 @@ pub fn modules(program: &Program, analysis: &Analysis, tests: bool) -> Modules {
     if simulated_clock {
         out.push_str("\n#define KEEL_TEST_CLOCK 1\n");
     }
-    out.push_str(include_str!("process_runtime.c"));
-    out.push_str(include_str!("http_app.c"));
+    if !core {
+        out.push_str(include_str!("process_runtime.c"));
+        out.push_str(include_str!("http_app.c"));
+    }
     if tests {
-        out.push_str(include_str!("mock_host.c"));
+        if !core {
+            out.push_str(include_str!("mock_host.c"));
+        }
         if program.tests.iter().any(|t| !t.inputs.is_empty()) {
             out.push_str(include_str!("test_input.c"));
         }

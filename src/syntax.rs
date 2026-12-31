@@ -23,11 +23,46 @@ impl Diagnostic {
 pub type DResult<T> = Result<T, Diagnostic>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Width {
+    I8,
+    I16,
+    I32,
+    U8,
+    U16,
+    U32,
+}
+impl Width {
+    pub fn bounds(self) -> (i64, i64) {
+        match self {
+            Self::I8 => (i8::MIN.into(), i8::MAX.into()),
+            Self::I16 => (i16::MIN.into(), i16::MAX.into()),
+            Self::I32 => (i32::MIN.into(), i32::MAX.into()),
+            Self::U8 => (0, u8::MAX.into()),
+            Self::U16 => (0, u16::MAX.into()),
+            Self::U32 => (0, u32::MAX.into()),
+        }
+    }
+    pub fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "I8" => Self::I8,
+            "I16" => Self::I16,
+            "I32" => Self::I32,
+            "U8" => Self::U8,
+            "U16" => Self::U16,
+            "U32" => Self::U32,
+            _ => return None,
+        })
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Type {
+    Float,
+    Narrow(Width),
     Int,
     Bool,
     Text,
     ListInt,
+    ChannelInt,
     OptionInt,
     ResultIntText,
     ResultTextText,
@@ -43,6 +78,7 @@ impl Type {
                 | Self::Generic(_)
                 | Self::Text
                 | Self::ListInt
+                | Self::ChannelInt
                 | Self::ResultIntText
                 | Self::ResultTextText
         )
@@ -69,6 +105,7 @@ pub struct Expr {
 }
 #[derive(Clone, Debug)]
 pub enum ExprKind {
+    Float(f64),
     Int(i64),
     Bool(bool),
     Text(String),
@@ -76,6 +113,13 @@ pub enum ExprKind {
     Move(String),
     Edit(String),
     List(Vec<Expr>),
+    Transform {
+        op: String,
+        input: Box<Expr>,
+        seed: Option<(String, Box<Expr>)>,
+        item: String,
+        body: Box<Expr>,
+    },
     Call(String, Vec<Expr>),
     Unary(String, Box<Expr>),
     Binary(String, Box<Expr>, Box<Expr>),
@@ -112,6 +156,7 @@ pub struct MatchArm {
 #[derive(Clone, Debug)]
 pub struct Function {
     pub generics: Vec<String>,
+    pub bounds: Vec<Option<usize>>,
     pub name: String,
     pub public: bool,
     pub params: Vec<Param>,
@@ -158,6 +203,9 @@ pub struct Test {
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct DataType {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parameters: Vec<String>,
+    pub is_trait: bool,
     pub name: String,
     pub public: bool,
     pub tagged: bool,
@@ -177,6 +225,9 @@ impl Program {
         let (base, op) = name.split_once('.').unwrap_or((name, ""));
         let id = self.types.iter().position(|d| d.name == base)?;
         let data = &self.types[id];
+        if !data.parameters.is_empty() || (data.is_trait && matches!(op, "clone" | "")) {
+            return None;
+        }
         if op == "clone" {
             return Some(DataOp::Clone(id));
         }
@@ -228,6 +279,7 @@ pub struct Program {
 enum TokenKind {
     Id(String),
     Num(u64),
+    Float(f64),
     Str(String),
     Symbol(String),
     Eof,
@@ -265,14 +317,49 @@ fn lex(source: &str) -> DResult<Vec<Token>> {
             while i < bytes.len() && bytes[i].is_ascii_digit() {
                 i += 1;
             }
-            TokenKind::Num(source[start..i].parse().map_err(|_| {
-                Diagnostic::new(
-                    source,
-                    start,
-                    "integer_literal",
-                    "integer literal exceeds Int range",
+            let decimal =
+                bytes.get(i) == Some(&b'.') && bytes.get(i + 1).is_some_and(u8::is_ascii_digit);
+            if decimal {
+                i += 1;
+                while bytes.get(i).is_some_and(u8::is_ascii_digit) {
+                    i += 1;
+                }
+            }
+            let exponent = matches!(bytes.get(i), Some(b'e' | b'E'));
+            if exponent {
+                i += 1;
+                if matches!(bytes.get(i), Some(b'+' | b'-')) {
+                    i += 1;
+                }
+                while bytes.get(i).is_some_and(u8::is_ascii_digit) {
+                    i += 1;
+                }
+            }
+            if decimal || exponent {
+                TokenKind::Float(
+                    source[start..i]
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|n| n.is_finite())
+                        .ok_or_else(|| {
+                            Diagnostic::new(
+                                source,
+                                start,
+                                "float_literal",
+                                "expected a finite Float",
+                            )
+                        })?,
                 )
-            })?)
+            } else {
+                TokenKind::Num(source[start..i].parse().map_err(|_| {
+                    Diagnostic::new(
+                        source,
+                        start,
+                        "integer_literal",
+                        "integer literal exceeds Int range",
+                    )
+                })?)
+            }
         } else if bytes[i] == b'"' {
             i += 1;
             let mut value = String::new();
@@ -324,7 +411,7 @@ fn lex(source: &str) -> DResult<Vec<Token>> {
             if let Some(p) = pair {
                 i += 2;
                 TokenKind::Symbol(p.into())
-            } else if b"{}[]():,;.+-*/%<>=!?".contains(&bytes[i]) {
+            } else if b"{}[]():,;.+-*/%<>=!?|".contains(&bytes[i]) {
                 i += 1;
                 TokenKind::Symbol(source[start..i].into())
             } else {
@@ -426,9 +513,17 @@ impl Parser<'_> {
     fn ty(&mut self) -> DResult<Type> {
         match self.ident()?.as_str() {
             "Int" => Ok(Type::Int),
+            "Float" => Ok(Type::Float),
+            name if Width::parse(name).is_some() => Ok(Type::Narrow(Width::parse(name).unwrap())),
             "Bool" => Ok(Type::Bool),
             "Text" => Ok(Type::Text),
             "Unit" => Ok(Type::Unit),
+            "Channel" => {
+                self.expect("<")?;
+                self.expect("Int")?;
+                self.expect(">")?;
+                Ok(Type::ChannelInt)
+            }
             "List" => {
                 self.expect("<")?;
                 self.expect("Int")?;
@@ -461,7 +556,10 @@ impl Parser<'_> {
                     return Ok(Type::Generic(i));
                 }
                 if let Some(i) = self.types.iter().position(|ty| ty.name == name) {
-                    return Ok(Type::Named(i));
+                    if self.types[i].is_trait {
+                        return self.error("use a trait as a type parameter bound");
+                    }
+                    return Ok(Type::Named(self.specialize(i)?));
                 }
                 self.error(format!(
                     "unknown type '{name}'. Declare structs and enums before use"
@@ -469,6 +567,89 @@ impl Parser<'_> {
             }
         }
     }
+    fn concrete_name(&self, ty: Type) -> String {
+        match ty {
+            Type::Named(i) => self.types[i].name.clone(),
+            Type::Narrow(w) => format!("{w:?}"),
+            Type::ChannelInt => "Channel<Int>".into(),
+            Type::ListInt => "List<Int>".into(),
+            Type::OptionInt => "Option<Int>".into(),
+            Type::ResultIntText => "Result<Int,Text>".into(),
+            Type::ResultTextText => "Result<Text,Text>".into(),
+            _ => format!("{ty:?}"),
+        }
+    }
+
+    // Intern each distinct instantiation once. Templates never reach lowering.
+    fn specialize(&mut self, id: usize) -> DResult<usize> {
+        let count = self.types[id].parameters.len();
+        if count == 0 {
+            return Ok(id);
+        }
+        self.enter()?;
+        self.expect("<")?;
+        let mut args = Vec::new();
+        for i in 0..count {
+            if i != 0 {
+                self.expect(",")?;
+            }
+            let arg = self.ty()?;
+            if matches!(arg, Type::Unit | Type::Generic(_)) {
+                return self.error("a data type needs concrete, storable arguments");
+            }
+            args.push(arg);
+        }
+        self.expect(">")?;
+        self.depth -= 1;
+        let args_label = args
+            .iter()
+            .map(|t| self.concrete_name(*t))
+            .collect::<Vec<_>>()
+            .join(",");
+        let name = format!("{}<{args_label}>", self.types[id].name);
+        if let Some(existing) = self.types.iter().position(|t| t.name == name) {
+            return Ok(existing);
+        }
+        if self.types.len() >= 4096 || name.len() > 4096 {
+            return self.error("too many or overly complex type instantiations");
+        }
+        let mut data = self.types[id].clone();
+        data.name = name;
+        data.parameters.clear();
+        for (_, ty) in &mut data.members {
+            if let Type::Generic(i) = ty {
+                *ty = args[*i];
+            }
+            if let Type::Named(i) = ty {
+                data.depth = data.depth.max(self.types[*i].depth + 1);
+            }
+        }
+        if data.depth > 32 {
+            return self.error("data types allow 32 levels of nesting");
+        }
+        self.types.push(data);
+        Ok(self.types.len() - 1)
+    }
+
+    fn expression_name(&mut self) -> DResult<String> {
+        let mut name = self.ident()?;
+        if name.starts_with(|c: char| c.is_ascii_uppercase())
+            && self.at("<")
+            && let Some(id) = self
+                .types
+                .iter()
+                .position(|t| t.name == name && !t.parameters.is_empty())
+        {
+            let instance = self.specialize(id)?;
+            name = self.types[instance].name.clone();
+        }
+        while self.eat(".") {
+            name.push('.');
+            name.push_str(&self.ident()?);
+        }
+        Ok(name)
+    }
+
     fn path(&mut self) -> DResult<String> {
         let mut s = self.ident()?;
         while self.eat(".") {
@@ -557,8 +738,17 @@ impl Parser<'_> {
         if !name.starts_with(|c: char| c.is_ascii_uppercase())
             || matches!(
                 name.as_str(),
-                "Int" | "Text" | "Bool" | "Unit" | "Option" | "List" | "Result"
+                "Channel"
+                    | "Float"
+                    | "Int"
+                    | "Text"
+                    | "Bool"
+                    | "Unit"
+                    | "Option"
+                    | "List"
+                    | "Result"
             )
+            || Width::parse(&name).is_some()
             || self.types.iter().any(|t| t.name == name)
         {
             return self.error("type names must be unique, start with an uppercase letter and avoid built-in types");
@@ -567,10 +757,24 @@ impl Parser<'_> {
     }
     fn data_type(&mut self, public: bool) -> DResult<()> {
         let tagged = self.eat("enum");
-        if !tagged {
+        let is_trait = !tagged && self.eat("trait");
+        if !tagged && !is_trait {
             self.expect("struct")?;
         }
         let name = self.type_name()?;
+        if !is_trait && self.eat("<") {
+            loop {
+                let t = self.type_name()?;
+                if self.generics.contains(&t) || t == name || self.generics.len() >= 16 {
+                    return self.error("data types need up to 16 distinct type parameters");
+                }
+                self.generics.push(t);
+                if !self.eat(",") {
+                    break;
+                }
+            }
+            self.expect(">")?;
+        }
         self.expect("{")?;
         let mut members = Vec::new();
         let mut depth = 1;
@@ -607,6 +811,8 @@ impl Parser<'_> {
             return self.error("data types require at least one member");
         }
         self.types.push(DataType {
+            parameters: std::mem::take(&mut self.generics),
+            is_trait,
             name,
             tagged,
             members,
@@ -640,7 +846,11 @@ impl Parser<'_> {
                 if !name.starts_with(|c: char| c.is_ascii_lowercase())
                     || matches!(
                         name.as_str(),
-                        "clock"
+                        "float"
+                            | "channel"
+                            | "bytes"
+                            | "int"
+                            | "clock"
                             | "csv"
                             | "dotenv"
                             | "env"
@@ -692,11 +902,12 @@ impl Parser<'_> {
             if self.package.is_some() && !self.at("fn") {
                 return self.error("a package block can contain only functions");
             }
-            if self.at("struct") || self.at("enum") {
+            if self.at("struct") || self.at("enum") || self.at("trait") {
                 self.data_type(public)?;
             } else if self.eat("fn") {
                 let local = self.ident()?;
                 let name = self.qualified(local);
+                let mut bounds = Vec::new();
                 if self.eat("<") {
                     loop {
                         let ty = self.type_name()?;
@@ -704,6 +915,20 @@ impl Parser<'_> {
                             return self.error("duplicate type parameter");
                         }
                         self.generics.push(ty);
+                        let bound = if self.eat(":") {
+                            let trait_name = self.ident()?;
+                            let Some(id) = self
+                                .types
+                                .iter()
+                                .position(|t| t.name == trait_name && t.is_trait)
+                            else {
+                                return self.error("unknown trait bound");
+                            };
+                            Some(id)
+                        } else {
+                            None
+                        };
+                        bounds.push(bound);
                         if !self.eat(",") {
                             break;
                         }
@@ -771,6 +996,7 @@ impl Parser<'_> {
                     }
                 }
                 functions.push(Function {
+                    bounds,
                     generics: std::mem::take(&mut self.generics),
                     name,
                     public,
@@ -1071,6 +1297,13 @@ impl Parser<'_> {
             e
         } else {
             match self.current().kind.clone() {
+                TokenKind::Float(n) => {
+                    self.pos += 1;
+                    Expr {
+                        at,
+                        kind: ExprKind::Float(n),
+                    }
+                }
                 TokenKind::Num(n) => {
                     self.pos += 1;
                     Expr {
@@ -1100,8 +1333,35 @@ impl Parser<'_> {
                     }
                 }
                 TokenKind::Id(_) => {
-                    let name = self.path()?;
-                    let kind = if self.eat("(") {
+                    let name = self.expression_name()?;
+                    let kind = if matches!(name.as_str(), "list.map" | "list.filter" | "list.fold")
+                    {
+                        self.expect("(")?;
+                        let input = Box::new(self.expr(0)?);
+                        self.expect(",")?;
+                        let seed = if name == "list.fold" {
+                            let value = Box::new(self.expr(0)?);
+                            self.expect(",")?;
+                            self.expect("|")?;
+                            let acc = self.ident()?;
+                            self.expect(",")?;
+                            Some((acc, value))
+                        } else {
+                            self.expect("|")?;
+                            None
+                        };
+                        let item = self.ident()?;
+                        self.expect("|")?;
+                        let body = Box::new(self.expr(0)?);
+                        self.expect(")")?;
+                        ExprKind::Transform {
+                            op: name,
+                            input,
+                            seed,
+                            item,
+                            body,
+                        }
+                    } else if self.eat("(") {
                         let mut args = Vec::new();
                         if !self.at(")") {
                             loop {
@@ -1113,7 +1373,9 @@ impl Parser<'_> {
                         }
                         self.expect(")")?;
                         let callback = match name.as_str() {
-                            "parallel.map" | "task.scope" | "http.serve" => Some(1),
+                            "parallel.map" | "task.publish" | "task.scope" | "http.serve" => {
+                                Some(1)
+                            }
                             "http.serve_app" | "http.serve_api" => Some(2),
                             _ => None,
                         };

@@ -6,7 +6,6 @@ import os
 from pathlib import Path
 import platform
 import random
-import shutil
 import statistics
 import subprocess
 import tempfile
@@ -32,16 +31,6 @@ def sources(n):
         i = i + 1
     }"""
     return {
-        "blood": f"""namespace sample
-pub fn calculate(n: i64) -> i64 {{
-    let x: i64 = 7
-    let i: i64 = 0
-{body}
-    x
-}}
-pub fn main() {{ assert calculate({n}) == {expected} }}
-test "recurrence" {{ assert calculate(1) == 337914 }}
-""",
         "keel": f"""fn calculate(n: Int) -> Int {{
     var x = 7
     var i = 0
@@ -50,14 +39,6 @@ test "recurrence" {{ assert calculate(1) == 337914 }}
 }}
 fn main() {{ assert calculate({n}) == {expected} }}
 test "recurrence" {{ assert calculate(1) == 337914 }}
-""",
-        "rust": f"""fn calculate(n: i64) -> i64 {{
-    let mut x: i64 = 7;
-    let mut i: i64 = 0;
-{body.replace('2147483647', '2147483647;').replace('i + 1', 'i + 1;')}
-    x
-}}
-fn main() {{ assert_eq!(calculate({n}), {expected}); }}
 """,
     }
 
@@ -71,8 +52,6 @@ def fixture(size):
 
 def measure(args, report):
     binaries = {"old": args.before.resolve(), "keel": args.after.resolve()}
-    if args.blood:
-        binaries.update(blood=args.blood.resolve(), rust=Path(shutil.which("rustc") or "rustc"))
     encoding = None
     if args.tokens:
         import tiktoken
@@ -87,8 +66,6 @@ def measure(args, report):
     randomizer = random.Random(42)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        home = root / "home"
-        home.mkdir()
         work = root / "work"
         work.mkdir()
         report["commands"] = {}
@@ -97,9 +74,8 @@ def measure(args, report):
 
         def run(label, command):
             env = os.environ.copy()
-            env["KEEL_CACHE_DIR"] = str(root / "cache")
-            if command[0] == "blood":
-                env = {"PATH": os.environ["PATH"], "HOME": str(home), "BLOOD_NO_VERDICT_CACHE": "1"}
+            env["KEEL_CACHE_DIR"] = str(root / ("cache-" + command[0]))
+            env["KEEL_NATIVE_PROFILE"] = "release"
             report["commands"][label] = command
             argv = [str(binaries.get(command[0], command[0])), *command[1:]]
             start = time.perf_counter_ns()
@@ -163,55 +139,72 @@ def measure(args, report):
             report["sizes"][key] = {"bytes": len(text.encode())}
             if encoding:
                 report["sizes"][key]["tokens"] = len(encoding.encode_ordinary(text))
-        if not args.blood:
-            return
+        source = sources(args.iterations)["keel"]
+        report["source_sha256"] = digest(source.encode())
+        path = work / "program.keel"
+        path.write_text(source)
+        report["profile"] = "release"
+        report["versions"] = {}
+        report["build_ms"] = {}
+        report["populate_ms"] = {}
 
-        for key in ["blood", "rust", "keel"]:
-            report.setdefault("versions", {})[key] = run(key + "_version", [key, "--version"])[1].decode().strip()
-        (work / "package.blood").write_text('Package { name: "sample"\n version: "0.1.0"\n entry: "sample.main" }\n')
-        builds = {
-            "keel": ["keel", "build", "program.keel", "-o", "keel-app", "--json"],
-            "rust": ["rust", "-C", "overflow-checks=yes", "-C", "opt-level=2", "program.rs", "-o", "rust-app"],
-            "blood": ["blood", "build", "--release", "--opt", "2", "--offline", "-o", "blood-app"],
-        }
-        for language, source in sources(args.iterations).items():
-            file = {"keel": "program.keel", "blood": "main.blood", "rust": "program.rs"}[language]
-            (work / file).write_text(source)
-            report.setdefault("source_sha256", {})[language] = digest(source.encode())
-            report.setdefault("build_ms", {})[language] = run("build/" + language, builds[language])[0]
+        def passed(key, data):
+            row = json.loads(data)
+            assert row["status"] == "TESTED" and len(row["tests"]) == 1
+            case = row["tests"][0]
+            assert case["name"] == "recurrence" and case["status"] == "TESTED"
+            assert case["cases"] == 1 and not case.get("cached")
+            if key.endswith("_warm"):
+                assert row["build"]["reused_test_worker"]
+            if key.endswith("_edit") or key.endswith("_cold"):
+                assert not row["build"]["reused_test_worker"]
+
+        commands = {}
+        edits = {}
+        for key in binaries:
+            report["versions"][key] = run(key + "_version", [key, "--version"])[1].decode().strip()
+            cmd = [key, "build", "program.keel", "-o", key + "-app", "--json"]
+            report["build_ms"][key] = run("build/" + key, cmd)[0]
+            native = [key, "test", "program.keel", "--engine", "native", "--json"]
+            incremental = native + ["--incremental"]
+            ms, cold = run(key + "_cold", incremental)
+            report["populate_ms"][key] = ms
+            passed(key + "_cold", cold)
+            commands[key + "_warm"] = incremental
+            commands[key + "_fresh"] = native
+            edits[key + "_edit"] = incremental
+        commands["reference"] = ["keel", "test", "program.keel", "--engine", "reference", "--json"]
 
         def silent(_, data):
             if data:
                 raise ValueError("unexpected program output")
 
-        def passed(key, data):
-            row = json.loads(data)
-            if key == "blood":
-                assert row["executed"] == row["passed"] == 1 and row["cached"] == 0
-            else:
-                assert row["status"] == "TESTED" and len(row["tests"]) == 1
-                assert not row["tests"][0].get("cached")
-                if key == "incremental":
-                    assert row["build"]["reused_test_worker"]
-
-        sample("process", {k: ["./" + k + "-app"] for k in builds}, silent)
-        incremental = ["keel", "test", "program.keel", "--engine", "native", "--incremental", "--json"]
-        _, cold = run("populate-worker", incremental)
-        passed("cold", cold)
-        assert not json.loads(cold)["build"]["reused_test_worker"]
-        sample("one_test", {
-            "incremental": incremental,
-            "blood": ["blood", "test", "--offline", "--engine", "native", "--json"],
-            "keel": ["keel", "test", "program.keel", "--engine", "native", "--json"],
-            "reference": ["keel", "test", "program.keel", "--engine", "reference", "--json"],
-        }, passed)
+        sample("process", {k: ["./" + k + "-app"] for k in binaries}, silent)
+        sample("one_test", commands, passed)
+        # Each body edit has an independent expected value in the assertion.
+        # Keep offsets stable and include all rebuilds, including the first.
+        rows = {key: [] for key in edits}
+        for i in range(args.repeats):
+            delta = i + 100
+            edited = source.split("fn main()")[0].replace(" + 17)", f" + {delta})")
+            edited += f'test "recurrence" {{ assert calculate(1) == {7 * 48271 + delta} }}\n'
+            path.write_text(edited)
+            order = list(edits)
+            randomizer.shuffle(order)
+            for key in order:
+                ms, data = run(key, edits[key])
+                passed(key, data)
+                rows[key].append(ms)
+        report["measurements"]["changed_test"] = {
+            k: {"samples_ms": values, "median_ms": statistics.median(values)}
+            for k, values in rows.items()
+        }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for flag in ("before", "after", "output"):
         parser.add_argument("--" + flag, type=Path, required=True)
-    parser.add_argument("--blood", type=Path)
     parser.add_argument("--tokens", action="store_true")
     parser.add_argument("--repeats", type=int, default=9)
     parser.add_argument("--iterations", type=int, default=2000000)

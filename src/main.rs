@@ -5,6 +5,7 @@ mod bench;
 mod cache;
 mod check;
 mod cli;
+mod dependencies;
 mod eval;
 mod files;
 mod format;
@@ -49,7 +50,13 @@ impl Temp {
                 std::process::id(),
                 TEMP_ID.fetch_add(1, Ordering::Relaxed)
             ));
-            match fs::create_dir(&path) {
+            let mut dir = fs::DirBuilder::new();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                dir.mode(0o700);
+            }
+            match dir.create(&path) {
                 Ok(()) => return Ok(Self(path)),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
                 Err(e) => return Err(e.to_string()),
@@ -89,6 +96,18 @@ fn checked_with_previous(
 }
 fn report(value: &Value, json_output: bool) {
     terminal::report(value, json_output, None);
+}
+
+fn native_flags() -> Result<&'static [&'static str]> {
+    match env::var("KEEL_NATIVE_PROFILE").as_deref() {
+        Ok("dev") => Ok(&["-std=c11", "-O0", "-ffp-contract=off"]),
+        Ok("speed") => Ok(&["-std=c11", "-O3", "-flto", "-ffp-contract=off"]),
+        Ok("size") => Ok(&["-std=c11", "-Os", "-flto", "-ffp-contract=off"]),
+        Err(env::VarError::NotPresent) | Ok("release") => {
+            Ok(&["-std=c11", "-O2", "-g", "-ffp-contract=off"])
+        }
+        _ => Err("KEEL_NATIVE_PROFILE must be dev, release, speed or size".into()),
+    }
 }
 
 fn native_libraries(command: &mut Command, analysis: &Analysis, tests: bool) -> Result<()> {
@@ -149,7 +168,6 @@ fn compile_mode(
     emit_c: Option<&str>,
     profile: bool,
 ) -> Result<()> {
-    let temporary = Temp::new()?;
     let source = if profile {
         native::modules(program, analysis, tests)
             .profile(program)
@@ -157,20 +175,69 @@ fn compile_mode(
     } else {
         native::emit(program, analysis, tests)
     };
+    compile_source(&source, analysis, tests, output, emit_c, None)
+}
+
+// Training is opt-in and only uses a checked pure entry point. Keep the raw
+// profile and generated executable in the private build directory.
+fn compile_source(
+    source: &str,
+    analysis: &Analysis,
+    tests: bool,
+    output: &Path,
+    emit_c: Option<&str>,
+    train_ms: Option<u64>,
+) -> Result<()> {
+    let temporary = Temp::new()?;
     let cpath = temporary.0.join("program.c");
-    fs::write(&cpath, &source).map_err(|e| e.to_string())?;
+    fs::write(&cpath, source).map_err(|e| e.to_string())?;
     if let Some(path) = emit_c {
         files::atomic_write(Path::new(path), source.as_bytes(), None)?;
     }
     let target = temporary.0.join("program");
-    let mut command = Command::new(env::var("CC").unwrap_or_else(|_| "cc".into()));
-    command
-        .args(["-std=c11", "-O2", "-g"])
-        .arg(&cpath)
-        .arg("-o")
-        .arg(&target);
-    native_libraries(&mut command, analysis, tests)?;
-    run_compiler(&mut command, build_timeout()?)?;
+    let build = |flag: Option<&str>| -> Result<()> {
+        let mut cc = Command::new(env::var_os("CC").unwrap_or_else(|| "cc".into()));
+        cc.args(native_flags()?);
+        if let Some(flag) = flag {
+            cc.arg(flag);
+        }
+        cc.arg(&cpath).arg("-o").arg(&target);
+        native_libraries(&mut cc, analysis, tests)?;
+        run_compiler(&mut cc, build_timeout()?)
+    };
+    if let Some(limit) = train_ms {
+        build(Some("-fprofile-instr-generate"))?;
+        let raw = temporary.0.join("training.profraw");
+        let profile = temporary.0.join("training.profdata");
+        let result = process::capture(
+            Command::new(&target)
+                .env_clear()
+                .current_dir(&temporary.0)
+                .env("LLVM_PROFILE_FILE", &raw),
+            limit,
+            256,
+        )?;
+        if !result.status.success() || result.timed_out || result.truncated {
+            return Err(format!(
+                "profile training failed or timed out: {}",
+                result.stderr
+            ));
+        }
+        let mut tool = if cfg!(target_os = "macos") {
+            let mut cmd = Command::new("xcrun");
+            cmd.arg("llvm-profdata");
+            cmd
+        } else {
+            Command::new("llvm-profdata")
+        };
+        run_compiler(
+            tool.arg("merge").arg(&raw).arg("-o").arg(&profile),
+            build_timeout()?,
+        )?;
+        build(Some(&format!("-fprofile-instr-use={}", profile.display())))?;
+    } else {
+        build(None)?;
+    }
     publish(&target, output)
 }
 fn build_timeout() -> Result<u64> {
@@ -680,6 +747,14 @@ fn inspect(source: &str, program: &Program, analysis: &Analysis, args: &[String]
             .map(Vec::as_slice)
             .unwrap_or_default();
         functions.push(json!({"target":format!("fn:{}",f.name),"name":f.name,"public":f.public,"generics":f.generics,"parameters":f.params,"result":f.result,"effects":f.effects,"source":snippet,"dependencies":dependencies,"callers":callers,"contracts":{"requires":f.requires.len(),"ensures":f.ensures.len(),"assurance":"ENFORCED when executed"}}));
+        if f.bounds.iter().any(Option::is_some) {
+            functions.last_mut().unwrap()["bounds"] = json!(
+                f.bounds
+                    .iter()
+                    .map(|id| id.map(|i| &program.types[i].name))
+                    .collect::<Vec<_>>()
+            );
+        }
     }
     if functions.is_empty() && selected.is_some() {
         return Err("symbol not found".into());
@@ -810,6 +885,9 @@ fn edit_context(
         Ok(v) => v,
         Err(v) => return Ok(json!({"status":"FAILED","applied":false,"candidate":v})),
     };
+    if let Some(project) = context {
+        project.policy.validate(&analysis)?;
+    }
     let evidence = if run == "affected_checks_and_tests" {
         let mut options = test_options(args)?;
         options.replay = None;
@@ -903,11 +981,53 @@ fn review(source: &str, program: &Program, args: &[String]) -> Result<Value> {
 }
 fn usage() {
     terminal::document(
-        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel bench PROJECT [--samples N] [--max-median-us N] [--json]\n  keel verify PROJECT [--workspace] [--summary] [--json]\n  keel lock PROJECT [--json]\n  keel pkg list|info|why|search|add|remove|update|fetch [--project DIR] [--dry-run]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--profile] [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [--profile] [--target native|wasm] [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--profile] [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--list | --summary] [--profile] [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent search QUERY [--json]\n  keel agent context [FILE_OR_PROJECT] [--compact] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol|packages [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
+        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel [+MAJOR.MINOR.PATCH] COMMAND (local KEEL_TOOLCHAINS)\n  keel init DIRECTORY [--json]\n  keel bench PROJECT [--samples N] [--max-median-us N] [--json]\n  keel verify PROJECT [--workspace] [--summary] [--json]\n  keel lock PROJECT [--json]\n  keel pkg list|info|why|search|add|remove|update|fetch [--project DIR] [--dry-run]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--profile] [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [--profile] [--target native|wasm] [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--profile] [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--list | --summary] [--profile] [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent search QUERY [--json]\n  keel agent context [FILE_OR_PROJECT] [--compact] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol|packages [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
     );
+}
+// Only an explicit CLI selector can switch compilers. Project files can
+// require a version, but cannot choose a program to execute.
+fn select_toolchain(args: &mut Vec<String>) -> Result<Option<i32>> {
+    let Some(version) = args.first().and_then(|s| s.strip_prefix('+')) else {
+        return Ok(None);
+    };
+    if version.split('.').count() != 3
+        || !version
+            .split('.')
+            .all(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+        || args.get(1).is_some_and(|s| s.starts_with('+'))
+    {
+        return Err("use a single +MAJOR.MINOR.PATCH selector before the command".into());
+    }
+    if version == env!("CARGO_PKG_VERSION") {
+        args.remove(0);
+        return Ok(None);
+    }
+    let root = env::var_os("KEEL_TOOLCHAINS")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .ok_or("set KEEL_TOOLCHAINS to an absolute directory of trusted local compilers")?;
+    let exe = root.join(version).join("bin/keel");
+    let probe = Command::new(&exe)
+        .env("KEEL_COLOR", "never")
+        .arg("--version")
+        .output()
+        .map_err(|e| format!("local Keel {version} unavailable: {e}"))?;
+    if !probe.status.success()
+        || String::from_utf8_lossy(&probe.stdout).trim() != format!("keel {version}")
+    {
+        return Err(format!("toolchain_mismatch: expected local Keel {version}"));
+    }
+    let status = Command::new(exe)
+        .args(&args[1..])
+        .status()
+        .map_err(|e| e.to_string())?;
+    Ok(Some(status.code().unwrap_or(1)))
 }
 fn execute() -> Result<i32> {
     let mut args: Vec<String> = env::args().skip(1).collect();
+    if let Some(code) = select_toolchain(&mut args)? {
+        return Ok(code);
+    }
     if args.is_empty() || args.iter().any(|arg| arg == "--help" || arg == "-h") || args[0] == "help"
     {
         let topic = if args.first().is_some_and(|arg| arg == "help") {
@@ -980,6 +1100,26 @@ fn execute() -> Result<i32> {
             return Err("usage: keel api BUILTIN [--json]".into());
         }
         let name = &args[1];
+        if matches!(name.as_str(), "list.map" | "list.filter" | "list.fold") {
+            let mut params = json!([["ListInt", "Read"]]);
+            let (closure, result) = match name.as_str() {
+                "list.fold" => {
+                    params.as_array_mut().unwrap().push(json!(["Int", "Value"]));
+                    ("|acc, item| Int", "Int")
+                }
+                "list.map" => ("|item| Int", "ListInt"),
+                _ => ("|item| Bool", "ListInt"),
+            };
+            params
+                .as_array_mut()
+                .unwrap()
+                .push(json!([closure, "Closure"]));
+            report(
+                &json!({"name":name,"parameters":params,"result":result,"effects":[],"captures":"read only","trusted_host_adapter":false}),
+                args.iter().any(|s| s == "--json"),
+            );
+            return Ok(0);
+        }
         if name == "test.reach" {
             report(
                 &json!({"name":name,"parameters":[["declared Text literal","Read"]],"result":"Unit","test_only":true,"requires":"model with reaches targets","trusted_host_adapter":false}),
@@ -1007,7 +1147,7 @@ fn execute() -> Result<i32> {
         let signature = check::builtin(name)
             .ok_or("unknown builtin; use keel agent spec stdlib or keel agent spec language")?;
         let mut api = json!({"name":name,"parameters":signature.params,"result":signature.result,"effects":signature.effects,"trusted_host_adapter":true});
-        if name == "task.scope" {
+        if name == "task.scope" || name == "task.publish" {
             api["parameters"][1] = json!([
                 "pure fn(Int, Int) -> enum { Yield(Int), Done(Int), Cancel(Text) }",
                 "Worker"
@@ -1129,11 +1269,15 @@ fn execute() -> Result<i32> {
             if !analysis.holes.is_empty() {
                 return Err("Wasm builds reject unresolved holes".into());
             }
-            if args
-                .iter()
-                .any(|a| matches!(a.as_str(), "--emit-c" | "--incremental" | "--profile"))
-            {
-                return Err("Wasm does not support --emit-c, --profile or --incremental".into());
+            if args.iter().any(|a| {
+                matches!(
+                    a.as_str(),
+                    "--pgo" | "--emit-c" | "--incremental" | "--profile"
+                )
+            }) {
+                return Err(
+                    "Wasm does not support --pgo, --emit-c, --profile or --incremental".into(),
+                );
             }
             let output = PathBuf::from(
                 option(&args, "-o")?.unwrap_or_else(|| format!("build/{}.wasm", project.name)),
@@ -1184,7 +1328,29 @@ fn execute() -> Result<i32> {
                     return Err("binary and emitted C outputs must be distinct".into());
                 }
             }
-            let incremental = if args.iter().any(|a| a == "--incremental") {
+            let pgo = args.iter().any(|a| a == "--pgo");
+            let incremental = if pgo {
+                if profile
+                    || args.iter().any(|a| a == "--incremental")
+                    || program
+                        .functions
+                        .iter()
+                        .any(|f| f.name == "main" && !f.effects.is_empty())
+                {
+                    return Err(
+                        "--pgo requires a pure main without --profile or --incremental".into(),
+                    );
+                }
+                compile_source(
+                    &native::emit(&program, &analysis, false),
+                    &analysis,
+                    false,
+                    &output,
+                    emit_c.as_deref(),
+                    Some(5000),
+                )?;
+                None
+            } else if args.iter().any(|a| a == "--incremental") {
                 Some(cache::compile(
                     &program,
                     &analysis,
@@ -1217,6 +1383,8 @@ fn execute() -> Result<i32> {
                 return Ok(status.code().unwrap_or(1));
             }
             let mut result = json!({"status":"BUILT","revision":revision(source),"binary":output,"backend":"C11 → system native compiler","contracts":"ENFORCED"});
+            result["pgo"] = json!(pgo);
+            result["native_flags"] = json!(native_flags()?);
             if let Some(build) = incremental {
                 result["build"] = build;
             }

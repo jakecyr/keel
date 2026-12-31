@@ -1,7 +1,10 @@
-# Keel 0.1.0 — experimental
+# Keel 0.2.0 — experimental
 
-First downloadable release of the implemented language subset, not a
-production-ready implementation of the entire Keel design.
+This experimental release adds checked numeric types, generic data, structural
+field traits, list closures, task channels and transitive local packages.
+Use `keel verify . --summary --json` for fresh checks in both engines.
+Review names that now refer to built-in types before upgrading. Projects
+with an exact toolchain pin need a reviewed version update.
 
 ## Install without cloning or Rust
 
@@ -17,7 +20,7 @@ keel run --allow-stdout
 
 The installer verifies SHA-256, installs into `~/.local/bin` without sudo, and
 leaves shell profiles unchanged. Inspect the script before running it. Re-run to
-upgrade; use `bash -s -- --version v0.1.0` to select this release.
+upgrade. Use `bash -s -- --version v0.2.0` to select this release.
 
 Native program builds need a C compiler. Binaries target Linux x86_64 (Ubuntu
 22.04/glibc 2.35 or newer), Linux ARM64 (Ubuntu 24.04/glibc 2.39 or newer), and

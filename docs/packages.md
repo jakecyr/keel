@@ -32,7 +32,7 @@ outside that package in the checked project.
 
 ## Review local changes
 
-A local dependency is one UTF-8 file inside the project. Its package name must
+A single-file dependency is one UTF-8 file inside the project. Its package name must
 match its alias. Export at least one public function. Type declarations and
 tests belong in application files. Declare every dependency explicitly.
 
@@ -78,3 +78,44 @@ Run `keel verify . --workspace --summary --json`. Each member keeps its own
 manifest, lock and tests. List 1 to 128 distinct directories inside the workspace.
 Every member must pass. The command retains individual diagnostics, returns
 nonzero on failure or missing evidence, and preserves the other members' results.
+
+## Resolve local package graphs
+
+A dependency path ending in `.package.json` selects a local descriptor.
+For example, save the following as `vendor/score.package.json`.
+
+```json
+{
+  "schema": 1,
+  "name": "score",
+  "sources": ["vendor/first.keel", "vendor/count.keel"],
+  "dependencies": {"stats": "keel:stats"}
+}
+```
+
+Each source contains plain functions without a package wrapper. At least
+one function must be public. All paths are relative to the project root,
+including edges in nested descriptors. Use `keel pkg add score vendor/score.package.json --dry-run`
+to review the complete set of changed pins. The resolver rejects cycles,
+conflicting sources for one name, escaping paths, undeclared descriptor
+edges and duplicate files. Limits are 32 levels, 256 packages and 128
+files per descriptor. Every file and descriptor has a separate digest.
+Shared dependencies are loaded once. Read `required_by` in `keel pkg why NAME`
+for direct parents. Use `keel pkg update NAME` to update an individual leaf.
+
+In keel.json, `"test_dependencies": {"stats": "keel:stats"}` makes a
+dependency callable from tests and other test dependencies. Application
+functions cannot import test-only packages. To restrict package effects,
+add `"package_grants": {"reader": ["fs.read"]}`. With this field present,
+unlisted packages must be pure. Grants cover all functions, including
+private ones. Runtime file and host permissions remain separate. Run
+`keel lock` after reviewing changes to scopes and grants.
+
+### Choose an installed compiler
+
+Use `keel +0.2.0 verify . --summary --json` to select a local version.
+The current version runs directly. For other versions set `KEEL_TOOLCHAINS`
+to an absolute directory you control. Put each trusted installation under
+its version, for example `0.2.0/bin/keel`. Keel checks the selected binary's
+reported version. Only an explicit selector launches another toolchain.
+A manifest pin never fetches, installs or executes a compiler.

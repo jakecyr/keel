@@ -45,7 +45,7 @@ agent-economic goals remain UNKNOWN unless separately established.
 
 ## Compare focused feedback and integer list search
 
-To reproduce the [Blood comparison](../docs/blood-comparison.md), run from
+To reproduce the [local measurements](../docs/feedback.md), run from
 the repository root. The baseline is a source archive of the original commit.
 The two compilers are built separately.
 
@@ -312,40 +312,33 @@ each executable outside the timed build. A failed command aborts the comparison.
 The warm native comparison includes relinking. The warm test comparison
 includes 199 historical passes and one freshly executed property. It measures
 development feedback for an isolated edit. Use a fresh full run for acceptance.
-No agents or competing languages participate. See the [analysis](../docs/blood-comparison.md#what-local-reuse-saves).
+No agents or competing languages participate. See the [analysis](../docs/feedback.md#what-local-reuse-saves).
 
 ## Inspect output size and compare the feedback loop
 
-Run this from the repository root. For a same-version smoke test, supply
-`target/release/keel` for both binaries, a small number of declarations and
-omit `--blood` and `--tokens`. For the recorded comparison, prepare the
-pre-change compiler in a separate directory.
+Build the baseline and candidate in separate directories. Both need support
+for incremental workers. Use the same binary twice for a smoke check.
 
 ```sh
 mkdir -p target/inspect-base
-git archive 86b1449469 | tar -xf - -C target/inspect-base
+git archive 3b694c25ef | tar -xf - -C target/inspect-base
 cargo build --locked --release --manifest-path target/inspect-base/Cargo.toml
 cargo build --locked --release
 python3 benchmarks/agent_loop.py --before target/inspect-base/target/release/keel \
-  --after target/release/keel --blood /path/to/blood --tokens \
-  --output target/agent-loop.json
+  --after target/release/keel --output target/agent-loop.json
 ```
 
-The optional token count requires `tiktoken` 0.14.0 and its `o200k_base`
-vocabulary. The vocabulary may download on first use. The separate Blood
-comparison uses the official 0.0.28 CLI and a local Rust compiler. No model
-is called. The fixture contains 2,000 callers, a shared callee and 64 examples.
-Both full inspection reports must agree. Sizes count stdout after replacing
-the working directory with a stable string. The compact map is deliberately
-partial. Its default signature budget is 3,000 characters. The summary
-counts passing tests and omits their individual rows.
+Optional `--tokens` uses tiktoken 0.14.0 and the o200k_base vocabulary.
+The vocabulary may download on first use. No model is called. The fixture
+has 2,000 callers, a shared callee and 64 examples. Decoded inspection reports
+must agree. Output sizes replace the working directory with a stable string.
+The compact map truncates signatures at a character budget. The summary omits
+passing rows. Count follow-up requests separately in any end-to-end study.
 
-Each measurement uses nine repetitions in seeded shuffled order. Native
-programs perform two million checked signed integer updates and assert an
-independent Python result. Execution time includes launch. Builds happen
-once per language outside the samples. Their startup, debug information,
-target defaults and system caches differ. One-test commands check a separate
-single-step result. Blood runs offline with verdict reuse disabled. Keel's
-incremental worker is prebuilt once and must actually run the test on every
-sample. Wall time includes loading and tool startup. No numbers here establish
-agent success, billable token usage or productivity on other projects.
+Each timing series records nine samples in seeded shuffled order with a
+separate private cache per compiler. A fresh command bypasses the worker.
+A warm command must reuse its prebuilt worker. Each edit changes an integer
+recurrence and its independent expected value and must rebuild the worker.
+All commands check test identity, success and case count and reject historical
+passes. The process workload checks two million updates against a Python oracle.
+Process timing includes launch and excludes the separately recorded build.

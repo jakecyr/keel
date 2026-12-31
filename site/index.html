@@ -74,7 +74,7 @@ Affected tests
 <section class="features wrap" aria-label="Why write Keel">
   <article><span class="feature-number">[ A ]</span><h3>Test a failed request.</h3><p>Queue a timeout and a successful retry. Inspect the cache file and captured output without touching real services.</p><a href="https://github.com/jakecyr/keel/blob/master/examples/offline.keel">Try offline fixtures →</a></article>
   <article><span class="feature-number">[ B ]</span><h3>Explore every short path.</h3><p>Check all 63 queue histories up to five operations long. Require the queue to reach both full and drained states.</p><a href="https://github.com/jakecyr/keel/blob/master/examples/model.keel">Read the finite model →</a></article>
-  <article><span class="feature-number">[ C ]</span><h3>Skip unchanged work.</h3><p>Opt into incremental native builds and reuse passing tests. Each cached result names the revision that actually ran.</p><a href="https://github.com/jakecyr/keel/blob/master/docs/blood-comparison.md">See timings and limits →</a></article>
+  <article><span class="feature-number">[ C ]</span><h3>Skip unchanged work.</h3><p>Opt into incremental native builds and reuse passing tests. Each cached result names the revision that actually ran.</p><a href="https://github.com/jakecyr/keel/blob/master/docs/feedback.md">See timings and limits →</a></article>
 </section>
 <section id="examples" class="section wrap game-examples" aria-labelledby="examples-heading">
   <div class="section-head"><p class="eyebrow">02 / EXAMPLES IN MOTION</p><h2 id="examples-heading">Agents write the code.<br>Then the game changes.</h2><p>Explore two open-source game examples: AI coding agents evolving their abilities, and Jev making decisions for competing Pong players. Both use native Keel servers with browser interfaces.</p></div>
@@ -124,7 +124,7 @@ Affected tests
     </div>
     <p>Starting with an empty cache took <span id="reuse-cold">2,112 ms</span>. Once warm, Keel reused passes for independent functions. The changed property ran in both engines every time. Run the full suite fresh before accepting the change.</p>
     <p class="spec">Apple M5 Pro · 11 edits · median wall time · local Keel only</p>
-    <a href="https://github.com/jakecyr/keel/blob/master/docs/blood-comparison.md#what-local-reuse-saves">See the raw data and compare incremental builds →</a>
+    <a href="https://github.com/jakecyr/keel/blob/master/docs/feedback.md#what-local-reuse-saves">See the raw data and compare incremental builds →</a>
   </article>
   <article class="workflow-results" id="agent-efficiency" aria-labelledby="workflow-heading">
     <p class="eyebrow">NEW / MEASURED KEEL WORKFLOW IMPROVEMENT</p>

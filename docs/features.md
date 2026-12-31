@@ -17,7 +17,7 @@ Generic functions infer each type parameter from arguments. Use
 `fn identity<T>(x: take T) -> T { return x }`. Parameters of type T require
 read or take. Scalar callers pass values normally. An owned variable passed
 to a take parameter needs `take`. Type parameters support equality and
-transfer. Arithmetic and field access require concrete types.
+transfer. Arithmetic requires concrete types. A trait bound permits field access.
 
 Within a result-returning function, `let n = text.parse_int(input)?` binds
 the success value or immediately returns the error through postconditions
@@ -121,7 +121,7 @@ failure terminates with a structured diagnostic. Bounds diagnostics identify
 the failing call's source offset.
 
 The implemented subset does not yet include generic lists, recursive records,
-detached tasks, channels or distributed simulation.
+detached tasks, shared channels or distributed simulation.
 
 Properties can combine generators, as in
 `property "size" (xs in gen.list(min: -2, max: 2, length: 8), flag in gen.bool()) { assert list.len(xs) <= 8 }`.
@@ -151,3 +151,37 @@ to right with checked overflow and returns zero for an empty list.
 index with a value at least the key, or the list length. It takes logarithmic
 time and does not check ordering. Use `list.get` at the result when the key
 may be absent. Use `list.contains` on unsorted inputs.
+
+### Generic data, trait bounds and list closures
+
+Declare `struct Pair<A, B> { first: A, second: B }`. Construct a concrete
+value with `Pair<Int, Text>(1, "one")` and access it with
+`Pair<Int, Text>.first(pair)`. Enums support the same syntax, including
+`enum Maybe<T> { Present(T), Missing }` and `Maybe<Text>.Present("ok")`.
+Use 1–16 parameters. A member can be a parameter or a concrete type. Type
+arguments must be concrete storable types. Recursive data is unsupported.
+
+A trait describes readable fields. For `trait Labeled { label: Text }`, a
+struct with a Text field named label satisfies the bound in any field order.
+Use `fn label<T: Labeled>(x: read T) -> Text { return Labeled.label(x) }`.
+An owned projection returns a copy. Traits have no methods or dynamic objects.
+
+`list.map(xs, |x| x + delta)` and `list.filter(xs, |x| x > limit)` produce
+new integer lists in input order. `list.fold(xs, 0, |acc, x| acc + x)`
+returns the final integer accumulator, or the initial value for an empty list.
+The closure is a pure expression with read-only captures. It cannot escape,
+edit captured bindings or consume them.
+
+### Bounded task channels
+
+Use `var q: Channel<Int> = channel.new(8)` with capacity 1–65,536.
+`channel.try_send(edit q, n)` returns false if full or closed.
+`channel.try_receive(edit q)` returns the oldest value as an Option, or
+None if empty. `channel.close(edit q)` stops sends and preserves queued values.
+Read state with `channel.len(q)` and `channel.closed(q)`.
+
+`task.publish(input, worker, width, steps, seed, edit q)` uses the task.scope
+worker signature and limits. It checks capacity before dispatch, joins all
+workers and enqueues successful results together in input order. Cancellation,
+insufficient space or a closed channel leaves the queue unchanged. The channel
+has one owner. Tasks never receive a mutable reference to it.

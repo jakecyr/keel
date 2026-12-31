@@ -13,9 +13,12 @@ use std::{
 #[derive(Clone, Debug, PartialEq)]
 enum Val {
     Int(i64),
+    Float(f64),
+    Narrow(crate::syntax::Width, i64),
     Bool(bool),
     Text(String),
     List(Vec<i64>),
+    Channel(usize, bool, std::collections::VecDeque<i64>),
     Data(usize, usize, Vec<Val>),
     Option(Option<i64>),
     Result(Result<i64, String>),
@@ -53,9 +56,11 @@ impl Fault {
 impl Val {
     fn summary(&self) -> Value {
         match self {
-            Self::Int(v) => json!(v),
+            Self::Int(v) | Self::Narrow(_, v) => json!(v),
+            Self::Float(v) => json!(v),
             Self::Bool(v) => json!(v),
             Self::Text(v) => json!({"redacted":true,"bytes":v.len()}),
+            Self::Channel(_, _, v) => json!({"length":v.len()}),
             Self::List(v) => json!({"length":v.len()}),
             Self::Option(v) => json!(if v.is_some() { "Some" } else { "None" }),
             Self::Result(Ok(_)) | Self::TextResult(Ok(_)) => json!("Ok"),
@@ -85,9 +90,16 @@ impl Val {
             ),
         }
     }
+    fn narrow(w: crate::syntax::Width, n: i64, at: usize) -> EResult<Self> {
+        let (lo, hi) = w.bounds();
+        if !(lo..=hi).contains(&n) {
+            return Err(Fault::failed("overflow", at));
+        }
+        Ok(Self::Narrow(w, n))
+    }
     fn integer(&self) -> EResult<i64> {
         match self {
-            Self::Int(v) => Ok(*v),
+            Self::Int(v) | Self::Narrow(_, v) => Ok(*v),
             _ => Err(Fault::failed("reference_type_error", 0)),
         }
     }
@@ -115,6 +127,7 @@ impl Val {
             | Self::Result(Err(v))
             | Self::TextResult(Ok(v))
             | Self::TextResult(Err(v)) => v.len(),
+            Self::Channel(cap, _, _) => cap.saturating_mul(8),
             Self::List(v) => v.len().saturating_mul(8),
             Self::Data(_, _, members) => members.iter().fold(0usize, |n, v| {
                 n.saturating_add(size_of::<Val>()).saturating_add(v.bytes())
@@ -214,6 +227,7 @@ impl Evaluator<'_> {
         let at = expr.at;
         let result = match &expr.kind {
             ExprKind::Int(v) => Val::Int(*v),
+            ExprKind::Float(v) => Val::Float(*v),
             ExprKind::Bool(v) => Val::Bool(*v),
             ExprKind::Text(v) => {
                 self.account(v.len())?;
@@ -237,6 +251,11 @@ impl Evaluator<'_> {
                 let value = self.expr(value, env)?;
                 match op.as_str() {
                     "!" => Val::Bool(!value.boolean()?),
+                    "-" if matches!(value, Val::Float(_) | Val::Narrow(..)) => match value {
+                        Val::Float(x) => Val::Float(-x),
+                        Val::Narrow(w, n) => Val::narrow(w, -n, at)?,
+                        _ => unreachable!(),
+                    },
                     "-" => Val::Int(
                         value
                             .integer()?
@@ -255,29 +274,61 @@ impl Evaluator<'_> {
                     return Ok(Val::Bool(true));
                 }
                 let right = self.expr(right, env)?;
-                let result = match op.as_str() {
-                    "==" => Val::Bool(left == right),
-                    "!=" => Val::Bool(left != right),
-                    "&&" | "||" => Val::Bool(right.boolean()?),
-                    "<" => Val::Bool(left.integer()? < right.integer()?),
-                    "<=" => Val::Bool(left.integer()? <= right.integer()?),
-                    ">" => Val::Bool(left.integer()? > right.integer()?),
-                    ">=" => Val::Bool(left.integer()? >= right.integer()?),
-                    "+" | "-" | "*" | "/" | "%" => {
-                        let (a, b) = (left.integer()?, right.integer()?);
-                        if (op == "/" || op == "%") && b == 0 {
-                            return Err(Fault::failed("division_by_zero", at));
+                let result = if let (Val::Float(a), Val::Float(b)) = (&left, &right) {
+                    match op.as_str() {
+                        "==" => Val::Bool(a == b),
+                        "!=" => Val::Bool(a != b),
+                        "<" => Val::Bool(a < b),
+                        "<=" => Val::Bool(a <= b),
+                        ">" => Val::Bool(a > b),
+                        ">=" => Val::Bool(a >= b),
+                        _ => {
+                            if op == "/" && *b == 0.0 {
+                                return Err(Fault::failed("division_by_zero", at));
+                            }
+                            let n = match op.as_str() {
+                                "+" => a + b,
+                                "-" => a - b,
+                                "*" => a * b,
+                                "/" => a / b,
+                                _ => unreachable!(),
+                            };
+                            if !n.is_finite() {
+                                return Err(Fault::failed("overflow", at));
+                            }
+                            Val::Float(n)
                         }
-                        let value = match op.as_str() {
-                            "+" => a.checked_add(b),
-                            "-" => a.checked_sub(b),
-                            "*" => a.checked_mul(b),
-                            "/" => a.checked_div(b),
-                            _ => a.checked_rem(b),
-                        };
-                        Val::Int(value.ok_or_else(|| Fault::failed("overflow", at))?)
                     }
-                    _ => return Err(Fault::failed("reference_operator", at)),
+                } else {
+                    match op.as_str() {
+                        "==" => Val::Bool(left == right),
+                        "!=" => Val::Bool(left != right),
+                        "&&" | "||" => Val::Bool(right.boolean()?),
+                        "<" => Val::Bool(left.integer()? < right.integer()?),
+                        "<=" => Val::Bool(left.integer()? <= right.integer()?),
+                        ">" => Val::Bool(left.integer()? > right.integer()?),
+                        ">=" => Val::Bool(left.integer()? >= right.integer()?),
+                        "+" | "-" | "*" | "/" | "%" => {
+                            let (a, b) = (left.integer()?, right.integer()?);
+                            if (op == "/" || op == "%") && b == 0 {
+                                return Err(Fault::failed("division_by_zero", at));
+                            }
+                            let value = match op.as_str() {
+                                "+" => a.checked_add(b),
+                                "-" => a.checked_sub(b),
+                                "*" => a.checked_mul(b),
+                                "/" => a.checked_div(b),
+                                _ => a.checked_rem(b),
+                            };
+                            let n = value.ok_or_else(|| Fault::failed("overflow", at))?;
+                            if let Val::Narrow(w, _) = left {
+                                Val::narrow(w, n, at)?
+                            } else {
+                                Val::Int(n)
+                            }
+                        }
+                        _ => return Err(Fault::failed("reference_operator", at)),
+                    }
                 };
                 if observe && result == Val::Bool(false) && op != "&&" && op != "||" {
                     self.comparison = Some(
@@ -285,6 +336,47 @@ impl Evaluator<'_> {
                     );
                 }
                 result
+            }
+            ExprKind::Transform {
+                op,
+                input,
+                seed,
+                item,
+                body,
+            } => {
+                let input = self.expr(input, env)?;
+                let mut acc = if let Some((_, init)) = seed {
+                    self.expr(init, env)?.integer()?
+                } else {
+                    0
+                };
+                let mut locals = env.clone();
+                let mut result = Vec::new();
+                for &value in input.list()? {
+                    locals.insert(item.clone(), cell(Val::Int(value)));
+                    if let Some((name, _)) = seed {
+                        locals.insert(name.clone(), cell(Val::Int(acc)));
+                    }
+                    let v = self.expr(body, &mut locals)?;
+                    match op.as_str() {
+                        "list.fold" => acc = v.integer()?,
+                        "list.map" => {
+                            self.account(8)?;
+                            result.push(v.integer()?);
+                        }
+                        _ => {
+                            if v.boolean()? {
+                                self.account(8)?;
+                                result.push(value);
+                            }
+                        }
+                    }
+                }
+                if seed.is_some() {
+                    Val::Int(acc)
+                } else {
+                    Val::List(result)
+                }
             }
             ExprKind::Call(name, args) => return self.call(name, args, env, at),
         };
@@ -563,6 +655,12 @@ impl Evaluator<'_> {
         let ExprKind::Edit(out) = &args[5].kind else {
             unreachable!()
         };
+        let output = Self::binding(env, out, at)?;
+        if let Val::Channel(cap, closed, items) = &*output.borrow()
+            && (*closed || states.len() > *cap - items.len())
+        {
+            return Ok(Val::Result(Err("channel unavailable".into())));
+        }
         if !(1..=4).contains(&width) || !(0..=100000).contains(&fuel) || states.len() > 4096 {
             return Ok(Val::Result(Err("invalid task limits".into())));
         }
@@ -616,7 +714,12 @@ impl Evaluator<'_> {
                 return Ok(Val::Result(Err(error)));
             }
         }
-        *Self::binding(env, out, at)?.borrow_mut() = Val::List(states);
+        let mut target = output.borrow_mut();
+        if let Val::Channel(_, _, items) = &mut *target {
+            items.extend(states)
+        } else {
+            *target = Val::List(states);
+        }
         Ok(Val::Result(Ok(steps)))
     }
     fn builtin_call(
@@ -651,16 +754,26 @@ impl Evaluator<'_> {
                         .collect::<EResult<Vec<_>>>()?;
                     Ok(Val::Data(id, tag, members))
                 }
-                DataOp::Field(_, index, _) => {
-                    let Val::Data(_, _, mut members) = self.expr(&args[0], env)? else {
+                DataOp::Field(id, index, _) => {
+                    let Val::Data(actual, _, mut members) = self.expr(&args[0], env)? else {
                         unreachable!()
+                    };
+                    let data = &self.program.types[id];
+                    let index = if data.is_trait {
+                        self.program.types[actual]
+                            .members
+                            .iter()
+                            .position(|m| *m == data.members[index])
+                            .ok_or_else(|| Fault::failed("trait_projection", at))?
+                    } else {
+                        index
                     };
                     Ok(members.swap_remove(index))
                 }
                 DataOp::Clone(_) => self.expr(&args[0], env),
             };
         }
-        if name == "task.scope" {
+        if name == "task.scope" || name == "task.publish" {
             return self.scope(args, env, at);
         }
         if name == "parallel.map" {
@@ -748,6 +861,38 @@ impl Evaluator<'_> {
                 state: "BLOCKED",
             });
         }
+        if matches!(
+            name,
+            "channel.try_send" | "channel.try_receive" | "channel.close"
+        ) {
+            let ExprKind::Edit(n) = &args[0].kind else {
+                unreachable!()
+            };
+            let target = Self::binding(env, n, at)?;
+            let value = if args.len() == 2 {
+                self.expr(&args[1], env)?.integer()?
+            } else {
+                0
+            };
+            let mut target = target.borrow_mut();
+            let Val::Channel(cap, closed, items) = &mut *target else {
+                unreachable!()
+            };
+            return Ok(match name {
+                "channel.try_send" => {
+                    let ok = !*closed && items.len() < *cap;
+                    if ok {
+                        items.push_back(value)
+                    }
+                    Val::Bool(ok)
+                }
+                "channel.close" => {
+                    *closed = true;
+                    Val::Unit
+                }
+                _ => Val::Option(items.pop_front()),
+            });
+        }
         if matches!(name, "list.sort" | "list.reverse") {
             let ExprKind::Edit(binding) = &args[0].kind else {
                 return Err(Fault::failed("reference_edit_required", at));
@@ -803,6 +948,53 @@ impl Evaluator<'_> {
             return Ok(value);
         }
         let value = match name {
+            "channel.new" => {
+                let cap = values[0].integer()?;
+                if !(1..=65536).contains(&cap) {
+                    return Err(Fault::failed("channel_capacity", at));
+                }
+                self.account(cap as usize * 8)?;
+                Val::Channel(cap as usize, false, Default::default())
+            }
+            "channel.len" | "channel.closed" => {
+                let Val::Channel(_, closed, items) = &values[0] else {
+                    unreachable!()
+                };
+                if name == "channel.len" {
+                    Val::Int(items.len() as i64)
+                } else {
+                    Val::Bool(*closed)
+                }
+            }
+            "float.from_int" => Val::Float(values[0].integer()? as f64),
+            "float.to_int" => {
+                let Val::Float(v) = values[0] else {
+                    unreachable!()
+                };
+                if v < i64::MIN as f64 || v >= -(i64::MIN as f64) {
+                    return Err(Fault::failed("overflow", at));
+                }
+                Val::Int(v as i64)
+            }
+            "bytes.at" | "bytes.sum" => {
+                let data = values[0].text()?.as_bytes();
+                let lo = values[1].integer()? as usize;
+                let hi = if name == "bytes.at" {
+                    lo.saturating_add(1)
+                } else {
+                    values[2].integer()? as usize
+                };
+                let view = data
+                    .get(lo..hi)
+                    .ok_or_else(|| Fault::failed("bounds", at))?;
+                Val::Int(view.iter().map(|b| i64::from(*b)).sum())
+            }
+            n if n.ends_with(".from_int") && n != "text.from_int" => Val::narrow(
+                crate::syntax::Width::parse(n.split_once('.').unwrap().0).unwrap(),
+                values[0].integer()?,
+                at,
+            )?,
+            n if n.ends_with(".to_int") => Val::Int(values[0].integer()?),
             "text.clone" | "list.clone" => return self.snapshot(&values[0]),
             "text.concat" => {
                 let a = values[0].text()?;

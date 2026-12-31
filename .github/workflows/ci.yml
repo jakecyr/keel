@@ -72,6 +72,12 @@ jobs:
         run: cargo build --release --locked
       - name: Agent workflow and measurement smoke
         run: |
+          ./target/release/keel verify examples/pipeline.keel --summary --json > build/ci-reports/pipeline.json
+          KEEL_NATIVE_PROFILE=dev ./target/release/keel run examples/pipeline.keel -o build/pipeline
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            KEEL_NATIVE_PROFILE=speed ./target/release/keel build examples/pipeline.keel --pgo -o build/trained
+            ./build/trained
+          fi
           ./target/release/keel verify examples/ordered.keel --summary --json > build/ci-reports/ordered.json
           ./target/release/keel bench examples/ordered.keel --samples 3 --json > build/ci-reports/ordered-bench.json
           python3 benchmarks/agent_loop.py --before target/release/keel --after target/release/keel --repeats 2 --declarations 80 --output build/ci-reports/agent-smoke.json

@@ -117,6 +117,7 @@ fn toolchain() -> Result<String> {
     let meta = path.metadata().map_err(error)?;
     let vars = [
         "CC",
+        "KEEL_NATIVE_PROFILE",
         "SDKROOT",
         "DEVELOPER_DIR",
         "MACOSX_DEPLOYMENT_TARGET",
@@ -134,6 +135,94 @@ fn toolchain() -> Result<String> {
         meta.len(),
         meta.modified().map_err(error)?
     ))
+}
+
+// The dependency file includes system headers. If the compiler emits an
+// unfamiliar Make escape or a relative dependency, fall back to preprocessing.
+#[derive(serde::Deserialize, serde::Serialize)]
+struct Headers {
+    fingerprint: String,
+    files: BTreeMap<PathBuf, String>,
+}
+
+impl Headers {
+    fn record(deps: &Path, input: &Path, expanded: String) -> Option<Self> {
+        let data = fs::read_to_string(deps).ok()?.replace("\\\n", " ");
+        let mut files = BTreeMap::new();
+        let mut seen_input = false;
+        for item in data.split_once(':')?.1.split_whitespace() {
+            let file = Path::new(item);
+            if file == input {
+                seen_input = true;
+                continue;
+            }
+            if !file.is_absolute() || item.contains(['\\', '$']) {
+                return None;
+            }
+            files.insert(file.to_owned(), digest(&fs::read(file).ok()?));
+        }
+        (seen_input && !files.is_empty()).then_some(Self {
+            fingerprint: expanded,
+            files,
+        })
+    }
+
+    fn validate(bytes: &[u8]) -> Option<String> {
+        let entry: Self = serde_json::from_slice(bytes).ok()?;
+        for (path, hash) in entry.files {
+            if digest(&fs::read(path).ok()?) != hash {
+                return None;
+            }
+        }
+        Some(entry.fingerprint)
+    }
+}
+
+impl Store {
+    // Reuse the same inode on a warm run. Link into a private per-run
+    // directory before validating, so concurrent replacement is harmless.
+    fn restore_worker(&self, key: &str, output: &Path) -> bool {
+        let Some(hash) = self.read(&format!("digest-{key}")) else {
+            return false;
+        };
+        let path = self.0.join(key);
+        let valid = |file: &Path| {
+            let meta = file.symlink_metadata().ok()?;
+            if !meta.is_file() || meta.len() > 64 * 1024 * 1024 {
+                return None;
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if meta.permissions().mode() & 0o7777 != 0o700 {
+                    return None;
+                }
+            }
+            let bytes = fs::read(file).ok()?;
+            (digest(&bytes).as_bytes() == hash).then_some((bytes, meta.permissions()))
+        };
+        if fs::hard_link(&path, output).is_ok() {
+            if valid(output).is_some() {
+                return true;
+            }
+            let _ = fs::remove_file(output);
+            return false;
+        }
+        valid(&path)
+            .is_some_and(|(bytes, mode)| files::atomic_write(output, &bytes, Some(mode)).is_ok())
+    }
+    fn save_worker(&self, key: &str, path: &Path) -> Result<()> {
+        let bytes = fs::read(path).map_err(error)?;
+        #[cfg(unix)]
+        let permissions = {
+            use std::os::unix::fs::PermissionsExt;
+            Some(fs::Permissions::from_mode(0o700))
+        };
+        #[cfg(not(unix))]
+        let permissions = None;
+        files::atomic_write(&self.0.join(key), &bytes, permissions)?;
+        self.write(&format!("digest-{key}"), digest(&bytes).as_bytes())
+    }
 }
 
 pub fn compile(
@@ -171,27 +260,93 @@ pub fn compile(
     let mut libs = compiler();
     native_libraries(&mut libs, analysis, tests)?;
     let flags = libs.get_args().collect::<Vec<_>>();
-    // Expand the C includes once. An SDK or header edit must invalidate every
-    // dependent object even when the source and CC path have not changed.
-    let expanded = temp.0.join("shared.i");
+    let opts = crate::native_flags()?;
     let common = |command: &mut Command| {
-        command.args(["-std=c11", "-O2", "-g"]).args(&flags);
+        command.args(opts).args(&flags);
     };
-    let mut preprocess = compiler();
-    common(&mut preprocess);
-    preprocess
-        .args(["-E", "-P", "-x", "c"])
-        .arg(&header)
-        .arg("-o")
-        .arg(&expanded);
-    run(&mut preprocess)?;
     let context = Sha256::new()
-        .chain_update("keel-objects-v1")
+        .chain_update("keel-objects-v2")
         .chain_update(identity()?)
         .chain_update(toolchain()?)
-        .chain_update(format!("{flags:?}"))
-        .chain_update(units.header.as_bytes())
-        .chain_update(fs::read(&expanded).map_err(error)?);
+        .chain_update(format!("{flags:?}{opts:?}"))
+        .chain_update(units.header.as_bytes());
+    let standalone = tests && !native::uses_builtin(analysis, "xml.text");
+    let header_key = (standalone
+        && ["CPATH", "C_INCLUDE_PATH", "SDKROOT", "DEVELOPER_DIR"]
+            .iter()
+            .all(|k| env::var_os(k).is_none()))
+    .then(|| format!("includes-{}", hex(&context.clone().finalize())));
+    // For a small selection, compiling and linking one translation unit is
+    // cheaper than starting the compiler separately for each declaration.
+    // Collect system dependencies in the same invocation on a miss.
+    if header_key.is_some() && units.functions.len() <= 8 {
+        let source = units.single();
+        let key = format!(
+            "worker-{}",
+            hex(&context
+                .clone()
+                .chain_update("single")
+                .chain_update(&source)
+                .finalize())
+        );
+        let deps_key = format!("deps-{key}");
+        let hit = store
+            .read(&deps_key)
+            .and_then(|data| Headers::validate(&data))
+            .is_some_and(|id| id == key && store.restore_worker(&key, output));
+        if !hit {
+            let path = temp.0.join("worker.c");
+            let deps = temp.0.join("worker.d");
+            let binary = temp.0.join("program");
+            fs::write(&path, source).map_err(error)?;
+            let mut cc = compiler();
+            common(&mut cc);
+            cc.args(["-MD", "-MF"])
+                .arg(&deps)
+                .arg(&path)
+                .arg("-o")
+                .arg(&binary);
+            run(&mut cc)?;
+            if let Some(record) = Headers::record(&deps, &path, key.clone()) {
+                store.save_worker(&key, &binary)?;
+                store.write(&deps_key, &serde_json::to_vec(&record).unwrap())?;
+            }
+            publish(&binary, output)?;
+        }
+        return Ok(
+            json!({"incremental":true,"reused_headers":hit,"reused_test_worker":hit,"reused_objects":0,"compiled_objects":usize::from(!hit),"declarations_per_object":units.functions.len(),"elapsed_us":start.elapsed().as_micros(),"single_unit":true}),
+        );
+    }
+    let cached = header_key
+        .as_deref()
+        .and_then(|key| store.read(key))
+        .and_then(|data| Headers::validate(&data));
+    let reused_headers = cached.is_some();
+    let fingerprint = if let Some(hash) = cached {
+        hash
+    } else {
+        let expanded = temp.0.join("shared.i");
+        let deps = temp.0.join("shared.d");
+        let mut preprocess = compiler();
+        common(&mut preprocess);
+        if header_key.is_some() {
+            preprocess.args(["-MD", "-MF"]).arg(&deps);
+        }
+        preprocess
+            .args(["-E", "-P", "-x", "c"])
+            .arg(&header)
+            .arg("-o")
+            .arg(&expanded);
+        run(&mut preprocess)?;
+        let hash = digest(&fs::read(&expanded).map_err(error)?);
+        if let Some(key) = &header_key
+            && let Some(record) = Headers::record(&deps, &header, hash.clone())
+        {
+            store.write(key, &serde_json::to_vec(&record).unwrap())?;
+        }
+        hash
+    };
+    let context = context.chain_update(fingerprint);
     let target = temp.0.join("program");
     let mut link = compiler();
     let mut reused = 0;
@@ -202,24 +357,33 @@ pub fn compile(
     } else {
         units.functions.len().div_ceil(32).max(4)
     };
+    let worker_key = standalone.then(|| {
+        let mut key = context.clone().chain_update("keel-test-worker-v2");
+        for src in units.functions.iter().chain(std::iter::once(&units.driver)) {
+            key.update(src.len().to_le_bytes());
+            key.update(src.as_bytes());
+        }
+        format!("worker-{}", hex(&key.finalize()))
+    });
+    let publish_start = Instant::now();
+    if let Some(key) = &worker_key
+        && store.restore_worker(key, output)
+    {
+        return Ok(
+            json!({"incremental":true,"reused_headers":reused_headers,"reused_test_worker":true,"reused_objects":0,"compiled_objects":0,"declarations_per_object":size,"elapsed_us":start.elapsed().as_micros(),"link_and_publish_us":publish_start.elapsed().as_micros()}),
+        );
+    }
     let groups = units
         .functions
         .chunks(size)
         .map(|chunk| ("KEEL_UNIT", chunk.concat()))
         .chain(std::iter::once(("KEEL_DRIVER", units.driver)));
-    // Only self-contained test workers can skip linking. Every test still
-    // executes with this invocation's limits, seed and selection.
-    let mut worker = (tests && !native::uses_builtin(analysis, "xml.text"))
-        .then(|| context.clone().chain_update("keel-test-worker-v1"));
     for (i, (role, body)) in groups.enumerate() {
         let text = format!("#define {role} 1\n#include \"shared.h\"\n{body}");
         let key = format!(
             "object-{}",
             hex(&context.clone().chain_update(&text).finalize())
         );
-        if let Some(hash) = &mut worker {
-            hash.update(&key);
-        }
         let object = temp.0.join(format!("unit{i}.o"));
         if let Some(data) = store.read(&key) {
             fs::write(&object, data).map_err(error)?;
@@ -237,31 +401,14 @@ pub fn compile(
         link.arg(&object);
     }
     let linking = Instant::now();
-    let worker_key = worker.map(|h| format!("worker-{}", hex(&h.finalize())));
-    let hit = worker_key
-        .as_ref()
-        .filter(|_| compiled == 0)
-        .and_then(|key| store.read(key));
-    let reused_worker = hit.is_some();
-    if let Some(binary) = hit {
-        #[cfg(unix)]
-        let permissions = {
-            use std::os::unix::fs::PermissionsExt;
-            Some(fs::Permissions::from_mode(0o700))
-        };
-        #[cfg(not(unix))]
-        let permissions = None;
-        files::atomic_write(output, &binary, permissions)?;
-    } else {
-        link.args(flags).arg("-o").arg(&target);
-        run(&mut link)?;
-        if let Some(key) = worker_key {
-            store.write(&key, &fs::read(&target).map_err(error)?)?;
-        }
-        publish(&target, output)?;
+    link.args(opts).args(flags).arg("-o").arg(&target);
+    run(&mut link)?;
+    if let Some(key) = &worker_key {
+        store.save_worker(key, &target)?;
     }
+    publish(&target, output)?;
     Ok(
-        json!({"incremental":true,"reused_test_worker":reused_worker,"reused_objects":reused,"compiled_objects":compiled,"declarations_per_object":size,"elapsed_us":start.elapsed().as_micros(),"link_and_publish_us":linking.elapsed().as_micros()}),
+        json!({"incremental":true,"reused_headers":reused_headers,"reused_test_worker":false,"reused_objects":reused,"compiled_objects":compiled,"declarations_per_object":size,"elapsed_us":start.elapsed().as_micros(),"link_and_publish_us":linking.elapsed().as_micros()}),
     )
 }
 
@@ -278,7 +425,10 @@ fn closure_key(
     key.update(digest(&source.as_bytes()[test.at..test.end]));
     while let Some(name) = stack.pop() {
         // These operations depend on external library versions or OS threads.
-        if matches!(name.as_str(), "xml.text" | "parallel.map" | "task.scope") {
+        if matches!(
+            name.as_str(),
+            "xml.text" | "parallel.map" | "task.scope" | "task.publish"
+        ) {
             return None;
         }
         if !seen.insert(name.clone()) {
@@ -415,4 +565,30 @@ pub fn tests(
 #[test]
 fn lock_encoding_preserves_zeroes_and_lowercase() {
     assert_eq!(hex(&[0, 1, 15, 16, 170, 255]), "00010f10aaff");
+}
+
+#[test]
+fn dependency_records_detect_header_changes_and_fail_closed() {
+    let tmp = Temp::new().unwrap();
+    let input = tmp.0.join("worker.c");
+    let header = tmp.0.join("included.h");
+    let file = tmp.0.join("deps.d");
+    if tmp.0.to_string_lossy().contains(char::is_whitespace) {
+        return;
+    }
+    fs::write(&header, b"first").unwrap();
+    fs::write(
+        &file,
+        format!("out: {} {}\n", header.display(), input.display()),
+    )
+    .unwrap();
+    let record = Headers::record(&file, &input, "test".into()).unwrap();
+    let bytes = serde_json::to_vec(&record).unwrap();
+    assert_eq!(Headers::validate(&bytes).as_deref(), Some("test"));
+    fs::write(&header, b"other").unwrap();
+    assert!(Headers::validate(&bytes).is_none());
+    fs::remove_file(&header).unwrap();
+    assert!(Headers::validate(&bytes).is_none());
+    fs::write(file, "out: incomplete").unwrap();
+    assert!(Headers::validate(b"broken").is_none());
 }

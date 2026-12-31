@@ -88,3 +88,16 @@ static KResult k_task_scope(KList input, KStep step, int64_t width, int64_t fuel
     k_drop(&states);
     return result;
 }
+
+static KResult k_task_publish(KList input, KStep step, int64_t width, int64_t fuel,
+                              int64_t seed, KChannel *out, bool simulate) {
+    if (out->closed || input.len > out->storage.len - out->len)
+        return k_err(K_TEXT("channel unavailable"));
+    KList batch = {0};
+    KResult result = k_task_scope(input,step,width,fuel,seed,&batch,simulate);
+    if (result.ok) {
+        for (size_t i=0;i<batch.len;i++) k_channel_send(out,batch.ptr[i]);
+    }
+    k_list_drop(&batch);
+    return result;
+}

@@ -578,6 +578,7 @@ mod tests {
     fn source_diagnostics_expand_tabs_and_escape_terminal_controls() {
         let source = "fn main() {\n\tlet unused = 1\n}\n";
         let project = Project {
+            policy: Default::default(),
             source: source.into(),
             parts: vec![crate::project::Part {
                 path: "example.keel".into(),

@@ -1,0 +1,63 @@
+trait Labeled { label: Text }
+struct Sample<T> { value: T, label: Text }
+struct Header { label: Text, count: U16 }
+enum Reading<T> { Present(T), Missing }
+enum Step { Yield(Int), Done(Int), Cancel(Text) }
+
+fn label<T: Labeled>(row: read T) -> Text {
+    return Labeled.label(row)
+}
+
+fn offset(id: Int, n: Int) -> Step {
+    if n < 0 { return Step.Cancel("negative") }
+    return Step.Done(id + n)
+}
+
+fn pipeline() {
+    let delta = 2
+    let values = list.map([1, 2, 3], |x| x + delta)
+    let selected = list.filter(values, |x| x > 3)
+    assert list.fold(selected, 0, |acc, x| acc + x) == 9
+    var q: Channel<Int> = channel.new(3)
+    assert channel.try_send(edit q, 99)
+    assert task.publish([4, -1], offset, 2, 10, 0, edit q) == result.err("negative")
+    assert channel.len(q) == 1
+    assert task.publish(selected, offset, 2, 10, 0, edit q) == result.ok(2)
+    assert !channel.try_send(edit q, 9)
+    assert channel.try_receive(edit q) == option.some(99)
+    assert channel.try_send(edit q, 7)
+    channel.close(edit q)
+    assert channel.closed(q)
+    assert channel.try_receive(edit q) == option.some(4)
+    assert !channel.try_send(edit q, 8)
+    assert channel.try_receive(edit q) == option.some(6)
+    assert channel.try_receive(edit q) == option.some(7)
+    assert channel.try_receive(edit q) == option.none()
+}
+
+test "checked conversions and byte ranges" {
+    assert float.to_int(1.0e2 * 3.0 / -2.0) == -150
+    assert float.from_int(1) + 2.0 == 3.0
+    assert U8.to_int(U8.from_int(240) + U8.from_int(1)) == 241
+    assert bytes.sum("é", 0, 2) == 364
+    assert bytes.at("é", 1) == 169
+}
+
+test "read a common field in different layouts" {
+    let observation = Sample<Float>(1.5, "time")
+    assert label(observation) == "time"
+    assert label(Header("count", U16.from_int(2))) == "count"
+    let saved = Reading<Sample<Float>>.Present(take observation)
+    match saved {
+        Present(row) => { assert Sample<Float>.value(row) == 1.5 }
+        Missing => { assert false }
+    }
+}
+
+test "bounded publication" {
+    pipeline()
+}
+
+fn main() {
+    pipeline()
+}

@@ -41,12 +41,64 @@ has constructors `Status.Ready()` and `Status.Bad("reason")`. Match all variants
 using `Ready => { ... }` and `Bad(reason) => { ... }`. Owned match payloads
 are borrowed. Named types use the same read, edit and take rules as lists.
 
+### Numeric values and byte ranges
+
+`Float` is finite binary64. Use `1.5`, `2e3`, `float.from_int(n)` and
+`float.to_int(x)`. Conversion to Int truncates toward zero and checks range.
+Addition, subtraction, multiplication and division reject nonfinite results.
+Division by either signed zero fails. Compare values of the same type.
+A conversion from a large Int can round.
+
+`I8`, `I16`, `I32`, `U8`, `U16` and `U32` use checked arithmetic at
+their declared width. Convert explicitly with, for example, `U8.from_int(42)`
+and `U8.to_int(value)`. Overflow and invalid narrowing fail. All numeric
+types copy by value. The WebAssembly backend still accepts only Int and Bool
+as scalar values.
+
+`bytes.at(text, index)` returns the unsigned UTF-8 byte as Int.
+`bytes.sum(text, start, end)` sums a half-open range without allocating
+a substring in native code. Both check bounds. Indexes count bytes.
+
+### Generic data, trait bounds and list closures
+
+Declare `struct Pair<A, B> { first: A, second: B }`. Construct a concrete
+value with `Pair<Int, Text>(1, "one")` and access it with
+`Pair<Int, Text>.first(pair)`. Enums support the same syntax, including
+`enum Maybe<T> { Present(T), Missing }` and `Maybe<Text>.Present("ok")`.
+Use 1–16 parameters. A member can be a parameter or a concrete type. Type
+arguments must be concrete storable types. Recursive data is unsupported.
+
+A trait describes readable fields. For `trait Labeled { label: Text }`, a
+struct with a Text field named label satisfies the bound in any field order.
+Use `fn label<T: Labeled>(x: read T) -> Text { return Labeled.label(x) }`.
+An owned projection returns a copy. Traits have no methods or dynamic objects.
+
+`list.map(xs, |x| x + delta)` and `list.filter(xs, |x| x > limit)` produce
+new integer lists in input order. `list.fold(xs, 0, |acc, x| acc + x)`
+returns the final integer accumulator, or the initial value for an empty list.
+The closure is a pure expression with read-only captures. It cannot escape,
+edit captured bindings or consume them.
+
+### Bounded task channels
+
+Use `var q: Channel<Int> = channel.new(8)` with capacity 1–65,536.
+`channel.try_send(edit q, n)` returns false if full or closed.
+`channel.try_receive(edit q)` returns the oldest value as an Option, or
+None if empty. `channel.close(edit q)` stops sends and preserves queued values.
+Read state with `channel.len(q)` and `channel.closed(q)`.
+
+`task.publish(input, worker, width, steps, seed, edit q)` uses the task.scope
+worker signature and limits. It checks capacity before dispatch, joins all
+workers and enqueues successful results together in input order. Cancellation,
+insufficient space or a closed channel leaves the queue unchanged. The channel
+has one owner. Tasks never receive a mutable reference to it.
+
 Generic functions infer each type parameter from arguments. Use
 `fn same<T>(a: read T, b: read T) -> Bool { return a == b }` or
 `fn identity<T>(x: take T) -> T { return x }`. Parameters of type T require
 read or take. Scalar callers pass values normally. An owned variable passed
 to a take parameter needs `take`. Type parameters support equality and
-transfer. Arithmetic and field access require concrete types.
+transfer. Arithmetic requires concrete types. A trait bound permits field access.
 
 Within a result-returning function, `let n = text.parse_int(input)?` binds
 the success value or immediately returns the error through postconditions
@@ -55,7 +107,7 @@ built-in results and enums declared as `enum Lookup { Ok(Row), Err(Text) }`
 support this form. The enclosing result must have the same error type.
 Tests must handle errors explicitly.
 
-Built-in types: `Int` (signed 64-bit), `Bool`, `Text`, `List<Int>`, `Option<Int>`, `Result<Int, Text>`, `Result<Text, Text>`, and `Unit`. Lists/options/results are specific built-in types, not arbitrary generics. Closures, async functions and automatic package installation are unavailable.
+Built-in types: `Int` (signed 64-bit), `Bool`, `Text`, `List<Int>`, `Option<Int>`, `Result<Int, Text>`, `Result<Text, Text>`, and `Unit`. The numeric extensions and channels above are built in. Async functions and automatic package installation are unavailable.
 
 A local package groups functions under a namespace. For example,
 `package scores { pub fn twice(n: Int) -> Int { return n * 2 } }`

@@ -12,14 +12,44 @@ pub fn builtin(name: &str) -> Option<Signature> {
     use Mode::*;
     use Type::*;
     let (params, result, effects) = match name {
-        "task.scope" => (
+        "float.from_int" => (vec![(Int, Value)], Float, vec![]),
+        "float.to_int" => (vec![(Float, Value)], Int, vec![]),
+        "bytes.at" => (vec![(Text, Read), (Int, Value)], Int, vec![]),
+        "bytes.sum" => (vec![(Text, Read), (Int, Value), (Int, Value)], Int, vec![]),
+        n if n
+            .split_once('.')
+            .and_then(|(name, _)| Width::parse(name))
+            .is_some() =>
+        {
+            let (name, op) = n.split_once('.')?;
+            let ty = Narrow(Width::parse(name)?);
+            match op {
+                "from_int" => (vec![(Int, Value)], ty, vec![]),
+                "to_int" => (vec![(ty, Value)], Int, vec![]),
+                _ => return None,
+            }
+        }
+        "channel.new" => (vec![(Int, Value)], ChannelInt, vec![]),
+        "channel.try_send" => (vec![(ChannelInt, Edit), (Int, Value)], Bool, vec![]),
+        "channel.try_receive" => (vec![(ChannelInt, Edit)], OptionInt, vec![]),
+        "channel.close" => (vec![(ChannelInt, Edit)], Unit, vec![]),
+        "channel.closed" => (vec![(ChannelInt, Read)], Bool, vec![]),
+        "channel.len" => (vec![(ChannelInt, Read)], Int, vec![]),
+        "task.scope" | "task.publish" => (
             vec![
                 (ListInt, Read),
                 (Unit, Worker),
                 (Int, Value),
                 (Int, Value),
                 (Int, Value),
-                (ListInt, Edit),
+                (
+                    if name == "task.publish" {
+                        ChannelInt
+                    } else {
+                        ListInt
+                    },
+                    Edit,
+                ),
             ],
             ResultIntText,
             vec![],
@@ -465,6 +495,31 @@ struct Checker<'a> {
     edits: BTreeSet<String>,
 }
 impl Checker<'_> {
+    fn implements(&self, ty: Type, bound: usize) -> bool {
+        let id = match ty {
+            Type::Named(id) => id,
+            Type::Generic(param) => {
+                let Some(id) = self
+                    .program
+                    .functions
+                    .iter()
+                    .find(|f| f.name == self.function)
+                    .and_then(|f| f.bounds[param])
+                else {
+                    return false;
+                };
+                id
+            }
+            _ => return false,
+        };
+        let data = &self.program.types[id];
+        !data.tagged
+            && self.program.types[bound]
+                .members
+                .iter()
+                .all(|m| data.members.contains(m))
+    }
+
     fn label(&self, ty: Type) -> String {
         match ty {
             Type::Named(id) => self.program.types[id].name.clone(),
@@ -476,6 +531,8 @@ impl Checker<'_> {
                 .and_then(|f| f.generics.get(id))
                 .cloned()
                 .unwrap_or_else(|| format!("type parameter {id}")),
+            Type::Narrow(w) => format!("{w:?}"),
+            Type::ChannelInt => "Channel<Int>".into(),
             Type::ListInt => "List<Int>".into(),
             Type::OptionInt => "Option<Int>".into(),
             Type::ResultIntText => "Result<Int, Text>".into(),
@@ -537,6 +594,7 @@ impl Checker<'_> {
         use ExprKind::*;
         Ok(match &e.kind {
             Int(_) => Type::Int,
+            Float(_) => Type::Float,
             Bool(_) => Type::Bool,
             Text(_) => Type::Text,
             List(values) => {
@@ -597,9 +655,16 @@ impl Checker<'_> {
                 b.ty
             }
             Unary(op, inner) => {
-                let ty = if op == "!" { Type::Bool } else { Type::Int };
-                self.expect(inner, env, ty, false)?;
-                ty
+                if op == "!" {
+                    self.expect(inner, env, Type::Bool, false)?;
+                    Type::Bool
+                } else {
+                    let ty = self.expr(inner, env, Some(Type::Int), false)?;
+                    if !matches!(ty, Type::Int | Type::Narrow(_) | Type::Float) {
+                        return self.err(e.at, "type_mismatch", "negation requires a number");
+                    }
+                    ty
+                }
             }
             Binary(op, left, right) => {
                 let lhs = self.expr(left, env, None, false)?;
@@ -627,9 +692,16 @@ impl Checker<'_> {
                 }
                 match op.as_str() {
                     "==" | "!=" if lhs != Type::Unit => Type::Bool,
-                    "<" | "<=" | ">" | ">=" if lhs == Type::Int => Type::Bool,
+                    "<" | "<=" | ">" | ">="
+                        if matches!(lhs, Type::Int | Type::Narrow(_) | Type::Float) =>
+                    {
+                        Type::Bool
+                    }
                     "&&" | "||" if lhs == Type::Bool => Type::Bool,
-                    "+" | "-" | "*" | "/" | "%" if lhs == Type::Int => Type::Int,
+                    "+" | "-" | "*" | "/" | "%" if matches!(lhs, Type::Int | Type::Narrow(_)) => {
+                        lhs
+                    }
+                    "+" | "-" | "*" | "/" if lhs == Type::Float => Type::Float,
                     _ => {
                         return self.err(
                             e.at,
@@ -638,6 +710,33 @@ impl Checker<'_> {
                         );
                     }
                 }
+            }
+            Call(name, args) if matches!(self.program.data_op(name),Some(DataOp::Field(id,..)) if self.program.types[id].is_trait) =>
+            {
+                let Some(DataOp::Field(bound, _, ty)) = self.program.data_op(name) else {
+                    unreachable!()
+                };
+                let [arg] = args.as_slice() else {
+                    return self.err(e.at, "arity", "trait access needs one argument");
+                };
+                let input = self.expr(arg, env, None, false)?;
+                if !self.implements(input, bound) {
+                    return self.err(
+                        e.at,
+                        "trait_bound",
+                        format!(
+                            "{} does not implement {}",
+                            self.label(input),
+                            self.program.types[bound].name
+                        ),
+                    );
+                }
+                self.analysis
+                    .calls
+                    .entry(self.function.clone())
+                    .or_default()
+                    .insert(name.clone());
+                ty
             }
             Call(name, args) if name == "hole" => {
                 if self.in_contract {
@@ -671,6 +770,62 @@ impl Checker<'_> {
                     allowed_effects: self.effects.clone(),
                 });
                 expected
+            }
+            Transform {
+                op,
+                input,
+                seed,
+                item,
+                body,
+            } => {
+                self.expect(input, env, Type::ListInt, false)?;
+                let reads = self.reads.clone();
+                if let Var(v) = &input.kind {
+                    self.reads.insert(v.clone());
+                }
+                if let Some((_, e)) = seed {
+                    self.expect(e, env, Type::Int, false)?;
+                }
+                let mut locals = env.clone();
+                for local in locals.values_mut() {
+                    local.mutable = false;
+                    local.borrowed = true;
+                }
+                let param = Binding {
+                    ty: Type::Int,
+                    mutable: false,
+                    borrowed: false,
+                    moved: false,
+                };
+                self.bind(&mut locals, item, param.clone(), e.at)?;
+                if let Some((acc, _)) = seed {
+                    self.bind(&mut locals, acc, param, e.at)?;
+                }
+                let effects = std::mem::take(&mut self.effects);
+                let testing = std::mem::replace(&mut self.in_test, false);
+                self.expect(
+                    body,
+                    &mut locals,
+                    if op == "list.filter" {
+                        Type::Bool
+                    } else {
+                        Type::Int
+                    },
+                    false,
+                )?;
+                self.effects = effects;
+                self.in_test = testing;
+                self.reads = reads;
+                self.analysis
+                    .calls
+                    .entry(self.function.clone())
+                    .or_default()
+                    .insert(op.clone());
+                if seed.is_some() {
+                    Type::Int
+                } else {
+                    Type::ListInt
+                }
             }
             Call(name, args) if name == "parallel.map" => {
                 if args.len() != 2 {
@@ -903,6 +1058,24 @@ impl Checker<'_> {
                                 inferred.get(id).copied(),
                                 *mode == Mode::Take,
                             )?;
+                            if let Some(bound) = self
+                                .program
+                                .functions
+                                .iter()
+                                .find(|f| f.name == *name)
+                                .and_then(|f| f.bounds[*id])
+                                && !self.implements(actual, bound)
+                            {
+                                return self.err(
+                                    arg.at,
+                                    "trait_bound",
+                                    format!(
+                                        "{} does not implement {}",
+                                        self.label(actual),
+                                        self.program.types[bound].name
+                                    ),
+                                );
+                            }
                             if actual == Type::Unit
                                 || inferred.insert(*id, actual).is_some_and(|ty| ty != actual)
                             {

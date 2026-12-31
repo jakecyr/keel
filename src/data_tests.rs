@@ -143,3 +143,87 @@ fn cross_file_types_preserve_project_boundaries_and_invalidate_affected_checks()
     assert_eq!(r["selection"]["types_changed"], true);
     assert_eq!(r["differential"]["status"], "TESTED");
 }
+
+#[test]
+fn pipeline_native_reference_and_sanitizers() {
+    let source = include_str!("../examples/pipeline.keel");
+    let (program, analysis) = checked(source).unwrap();
+    let report = test_engine(
+        source,
+        &program,
+        &analysis,
+        &["--engine".into(), "both".into()],
+    )
+    .unwrap();
+    assert_eq!(report["status"], "TESTED", "{report}");
+    assert_eq!(report["differential"]["status"], "TESTED");
+    super::stdlib_tests::sanitized_suite(source);
+}
+
+#[test]
+fn type_bounds_closure_borrows_and_checked_conversions() {
+    for (bad, kind) in [
+        ("fn f()->Float{return 1}", "type_mismatch"),
+        ("fn f(){assert 1.0 == 1}", "type_mismatch"),
+        ("fn f(){let x=1e309}", "float_literal"),
+        (
+            "trait Row{x:Int} struct Bad{x:Text} fn get<T:Row>(v:read T)->Int{return Row.x(v)} fn f(){get(Bad(\"hi\"))}",
+            "trait_bound",
+        ),
+        (
+            "struct Box<T>{v:T} fn f(){let x:Box<Text> = Box<Int>(1)}",
+            "type_mismatch",
+        ),
+        (
+            "fn f(){let t=\"x\" let xs=list.map([1],|x| text.len(take t))}",
+            "invalid_move",
+        ),
+        ("fn f(){let xs=list.filter([1],|x|x+1)}", "type_mismatch"),
+        (
+            "fn f(){var xs=[1] let ys=list.map(xs,|x| list.sum(take xs))}",
+            "borrow_conflict",
+        ),
+        (
+            "fn f(){let q=channel.new(1) channel.close(edit q)}",
+            "immutable",
+        ),
+        (
+            "fn f(){var q=channel.new(1) channel.try_send(edit q,channel.len(q))}",
+            "borrow_conflict",
+        ),
+    ] {
+        rejected(bad, kind)
+    }
+    let src = r#"
+test "tiny" { assert U8.from_int(255)+U8.from_int(1)==U8.from_int(0) }
+test "negative" { assert I8.from_int(-129)==I8.from_int(0) }
+test "wide" { assert float.to_int(9.223372036854776e18)==0 }
+test "infinite" { assert 1e308 * 100.0 == 0.0 }
+test "divide" { assert 1.0 / -0.0 == 0.0 }
+test "bounds" { assert bytes.sum("x",1,0)==0 }
+test "capacity" { var q=channel.new(0) channel.close(edit q) }
+"#;
+    let (program, analysis) = checked(src).unwrap();
+    let report = test_engine(
+        src,
+        &program,
+        &analysis,
+        &["--engine".into(), "both".into()],
+    )
+    .unwrap();
+    assert_eq!(report["differential"]["status"], "TESTED", "{report}");
+    for (i, kind) in [
+        "overflow",
+        "overflow",
+        "overflow",
+        "overflow",
+        "division_by_zero",
+        "bounds",
+        "channel_capacity",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(report["tests"][i]["failure"]["kind"], *kind, "{report}");
+    }
+}

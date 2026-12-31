@@ -12,6 +12,15 @@ fn expression(e: &Expr, used: &mut BTreeSet<String>, calls: &mut BTreeSet<String
                 expression(e, used, calls)
             }
         }
+        ExprKind::Transform {
+            input, seed, body, ..
+        } => {
+            expression(input, used, calls);
+            if let Some((_, init)) = seed {
+                expression(init, used, calls);
+            }
+            expression(body, used, calls);
+        }
         ExprKind::Call(name, args) => {
             calls.insert(name.clone());
             if (name == "http.serve_app" || name == "http.serve_api")

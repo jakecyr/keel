@@ -86,7 +86,7 @@ fn describe(root: &Path, name: Option<&str>, query: Option<&str>) -> Result<Valu
         serde_json::from_str(&files::read(manifest, 65536)?).map_err(|e| e.to_string())?;
     let (program, analysis) = checked(&project.source).map_err(|v| v.to_string())?;
     let mut packages = Vec::new();
-    for (alias, path) in config["dependencies"].as_object().into_iter().flatten() {
+    for (alias, pin) in &project.policy.pins {
         if name.is_some_and(|n| n != alias) {
             continue;
         }
@@ -108,13 +108,20 @@ fn describe(root: &Path, name: Option<&str>, query: Option<&str>) -> Result<Valu
             })
             .map(|(n, _)| n)
             .collect::<Vec<_>>();
-        let source = program
-            .functions
+        let parents = project
+            .policy
+            .pins
             .iter()
-            .find(|f| f.name.starts_with(&prefix))
-            .and_then(|f| project.at(f.start))
-            .ok_or("package source not found")?;
-        packages.push(json!({"name":alias,"path":path,"sha256":crate::cache::digest(source.source.as_bytes()),"exports":exports,"used_by":callers}));
+            .filter(|(_, other)| other["dependencies"].get(alias).is_some())
+            .map(|(name, _)| name)
+            .collect::<Vec<_>>();
+        let mut record = pin.clone();
+        record["name"] = json!(alias);
+        record["exports"] = json!(exports);
+        record["used_by"] = json!(callers);
+        record["required_by"] = json!(parents);
+        record["direct"] = json!(project.policy.direct.contains(alias));
+        packages.push(record);
     }
     if name.is_some() && packages.is_empty() {
         return Err("unknown package".into());
@@ -151,7 +158,7 @@ fn change(root: &Path, action: &str, name: &str, source: Option<&str>, dry: bool
             return Err("package already declared".into());
         }
         deps.insert(name.to_owned(), json!(source));
-    } else if !deps.contains_key(name) {
+    } else if !deps.contains_key(name) && action != "update" {
         return Err("unknown package".into());
     } else if action == "remove" {
         deps.remove(name);
@@ -172,17 +179,35 @@ fn change(root: &Path, action: &str, name: &str, source: Option<&str>, dry: bool
         json!({"schema":1,"packages":{}})
     };
     let after: Value = serde_json::from_str(&contents).map_err(|e| e.to_string())?;
-    let mut untouched = before["packages"].clone();
-    let mut proposed_rest = after["packages"].clone();
-    for map in [&mut untouched, &mut proposed_rest] {
-        map.as_object_mut()
-            .ok_or("invalid package lock")?
-            .remove(name);
+    if action == "update" && after["packages"].get(name).is_none() {
+        return Err("unknown package".into());
     }
-    if untouched != proposed_rest {
-        return Err("package_lock_mismatch: unrelated pins changed, review keel.lock".into());
+    let old = before["packages"]
+        .as_object()
+        .ok_or("invalid package lock")?;
+    let new = after["packages"]
+        .as_object()
+        .ok_or("invalid proposed lock")?;
+    let mut changes = Vec::new();
+    for alias in old
+        .keys()
+        .chain(new.keys())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        if old.get(alias) == new.get(alias) {
+            continue;
+        }
+        // Allow new or removed descendants, never repin a different
+        // package already in use. Unrelated graph drift fails closed.
+        if alias != name
+            && (old.contains_key(alias) && new.contains_key(alias)
+                || !reachable(old, name, alias) && !reachable(new, name, alias))
+        {
+            return Err("package_lock_mismatch: unrelated pins changed, review keel.lock".into());
+        }
+        changes.push(json!({"name":alias,"before":old.get(alias),"after":new.get(alias)}));
     }
-    let report = json!({"schema":1,"status":if dry{"PREVIEW"}else{"LOCKED"},"action":action,"name":name,"before":before["packages"][name],"after":after["packages"][name]});
+    let report = json!({"schema":1,"status":if dry{"PREVIEW"}else{"LOCKED"},"action":action,"name":name,"before":old.get(name),"after":new.get(name),"changes":changes});
     if !dry {
         let permissions = fs::metadata(&manifest)
             .map_err(|e| e.to_string())?
@@ -203,7 +228,24 @@ fn change(root: &Path, action: &str, name: &str, source: Option<&str>, dry: bool
     Ok(report)
 }
 
-pub fn validate(source: &str, alias: &str, relative: &str) -> Result<()> {
+fn reachable(pins: &serde_json::Map<String, Value>, name: &str, target: &str) -> bool {
+    let mut todo = vec![name];
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(n) = todo.pop() {
+        if !seen.insert(n) {
+            continue;
+        }
+        if let Some(nodes) = pins.get(n).and_then(|p| p["dependencies"].as_object()) {
+            if nodes.contains_key(target) {
+                return true;
+            }
+            todo.extend(nodes.keys().map(String::as_str));
+        }
+    }
+    false
+}
+
+pub fn validate(source: &str, alias: &str, relative: &str) -> Result<crate::Program> {
     let unit = crate::syntax::parse(source)
         .map_err(|e| format!("{relative}:{}: {}", e.line, e.message))?;
     if !unit.tests.is_empty()
@@ -218,7 +260,7 @@ pub fn validate(source: &str, alias: &str, relative: &str) -> Result<()> {
             "{relative}: expected package {alias} with at least one pub fn and no other declarations"
         ));
     }
-    Ok(())
+    Ok(unit)
 }
 
 // Fetching is an explicit staging step. Ordinary project loads, tests and

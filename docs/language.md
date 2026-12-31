@@ -31,14 +31,14 @@ There are no registry downloads or build scripts.
 See [packages](packages.md) for the offline catalog, explicit fetch, workspace
 verification and optional exact `toolchain` field. Bundled providers use a
 `keel:NAME` source identifier and pin the embedded bytes. Each local dependency
-is one file inside the project root with a single namespace
+uses a source file or a multi-file package descriptor with a single namespace
 matching the manifest key, at least one public function, and no tests or type
 declarations. Use a lowercase initial and avoid standard library namespaces.
 Packages may call each other's public functions if both are listed. The lock
 contains SHA-256 digests of exact source bytes and project-relative paths.
 It detects drift from the reviewed copy and does not authenticate publishers.
 Dependency files are protected from application body edits and skipped by
-project formatting. The compiled source order is sorted dependencies, entry,
+project formatting. The compiled source order is dependencies before dependents, entry,
 sources, then tests. Inspection and affected-test selectors accept qualified
 names such as `scores.twice`.
 
@@ -105,12 +105,64 @@ has constructors `Status.Ready()` and `Status.Bad("reason")`. Match all variants
 using `Ready => { ... }` and `Bad(reason) => { ... }`. Owned match payloads
 are borrowed. Named types use the same read, edit and take rules as lists.
 
+### Numeric values and byte ranges
+
+`Float` is finite binary64. Use `1.5`, `2e3`, `float.from_int(n)` and
+`float.to_int(x)`. Conversion to Int truncates toward zero and checks range.
+Addition, subtraction, multiplication and division reject nonfinite results.
+Division by either signed zero fails. Compare values of the same type.
+A conversion from a large Int can round.
+
+`I8`, `I16`, `I32`, `U8`, `U16` and `U32` use checked arithmetic at
+their declared width. Convert explicitly with, for example, `U8.from_int(42)`
+and `U8.to_int(value)`. Overflow and invalid narrowing fail. All numeric
+types copy by value. The WebAssembly backend still accepts only Int and Bool
+as scalar values.
+
+`bytes.at(text, index)` returns the unsigned UTF-8 byte as Int.
+`bytes.sum(text, start, end)` sums a half-open range without allocating
+a substring in native code. Both check bounds. Indexes count bytes.
+
+### Generic data, trait bounds and list closures
+
+Declare `struct Pair<A, B> { first: A, second: B }`. Construct a concrete
+value with `Pair<Int, Text>(1, "one")` and access it with
+`Pair<Int, Text>.first(pair)`. Enums support the same syntax, including
+`enum Maybe<T> { Present(T), Missing }` and `Maybe<Text>.Present("ok")`.
+Use 1–16 parameters. A member can be a parameter or a concrete type. Type
+arguments must be concrete storable types. Recursive data is unsupported.
+
+A trait describes readable fields. For `trait Labeled { label: Text }`, a
+struct with a Text field named label satisfies the bound in any field order.
+Use `fn label<T: Labeled>(x: read T) -> Text { return Labeled.label(x) }`.
+An owned projection returns a copy. Traits have no methods or dynamic objects.
+
+`list.map(xs, |x| x + delta)` and `list.filter(xs, |x| x > limit)` produce
+new integer lists in input order. `list.fold(xs, 0, |acc, x| acc + x)`
+returns the final integer accumulator, or the initial value for an empty list.
+The closure is a pure expression with read-only captures. It cannot escape,
+edit captured bindings or consume them.
+
+### Bounded task channels
+
+Use `var q: Channel<Int> = channel.new(8)` with capacity 1–65,536.
+`channel.try_send(edit q, n)` returns false if full or closed.
+`channel.try_receive(edit q)` returns the oldest value as an Option, or
+None if empty. `channel.close(edit q)` stops sends and preserves queued values.
+Read state with `channel.len(q)` and `channel.closed(q)`.
+
+`task.publish(input, worker, width, steps, seed, edit q)` uses the task.scope
+worker signature and limits. It checks capacity before dispatch, joins all
+workers and enqueues successful results together in input order. Cancellation,
+insufficient space or a closed channel leaves the queue unchanged. The channel
+has one owner. Tasks never receive a mutable reference to it.
+
 Generic functions infer each type parameter from arguments. Use
 `fn same<T>(a: read T, b: read T) -> Bool { return a == b }` or
 `fn identity<T>(x: take T) -> T { return x }`. Parameters of type T require
 read or take. Scalar callers pass values normally. An owned variable passed
 to a take parameter needs `take`. Type parameters support equality and
-transfer. Arithmetic and field access require concrete types.
+transfer. Arithmetic requires concrete types. A trait bound permits field access.
 
 Within a result-returning function, `let n = text.parse_int(input)?` binds
 the success value or immediately returns the error through postconditions
@@ -121,8 +173,7 @@ Tests must handle errors explicitly.
 
 Use uppercase type names and unique members. The member name `clone` is
 reserved. A declaration has 1–256 members with up to 32 nested data types.
-Variants have zero or one payload. Data members have concrete, non-Unit
-types. Recursive and generic data declarations are unavailable. Generic
+Variants have zero or one payload. Members have non-Unit types. Recursive declarations are unavailable. Generic
 functions can use multiple type parameters. Each must occur in the inputs.
 `keel inspect --json` lists declarations in `types`. A `Named` index refers
 to that array and a `Generic` index refers to the function's `generics` array.
@@ -143,12 +194,12 @@ while count < limit {
 }
 ```
 
-Arithmetic operators are `+ - * / %` and unary `-`. Overflow always terminates execution with an `overflow` diagnostic, including negation of minimum Int, minimum Int divided by −1, and minimum Int remainder −1. Division truncates toward zero. Remainder has the sign of the dividend. Division or remainder by zero produces `division_by_zero`. Wrapping and checked-result arithmetic APIs are future additions.
+Integer arithmetic operators are `+ - * / %` and unary `-`. Overflow always terminates execution with an `overflow` diagnostic, including negation of minimum Int, minimum Int divided by −1, and minimum Int remainder −1. Division truncates toward zero. Remainder has the sign of the dividend. Division or remainder by zero produces `division_by_zero`. Wrapping and checked-result arithmetic APIs are future additions.
 
 `==` and `!=` compare values of the same non-Unit type. Text equality compares
 bytes, list equality compares elements in order, and Option/Result equality
 compares tags and active payloads, not allocation identity. Ordering operators
-`< <= > >=` accept Int. `!`, `&&`, and `||` accept Bool; the latter two
+`< <= > >=` accept matching numeric types. `!`, `&&`, and `||` accept Bool; the latter two
 short-circuit. Expressions and call arguments evaluate from left to right.
 Precedence, highest first: unary; multiplication/division/remainder;
 addition/subtraction; ordering; equality; `&&`; `||`.
@@ -207,7 +258,7 @@ metadata, lists own pointer/length/capacity storage, and Results own their error
 payload. Compiler-generated shallow read copies are borrows. The reference
 evaluator may copy values internally and is not a runtime performance model.
 
-Escaping references, shared ownership, closures, arbitrary composite types, and
+Escaping references, shared ownership, escaping closures, arbitrary composite types, and
 suspension remain unsupported. There is no general-purpose collector or
 reference counting in generated applications.
 

@@ -29,7 +29,7 @@ pub fn default_project(args: &mut Vec<String>) {
 pub fn help(command: &str) -> Option<&'static str> {
     Some(match command {
         "bench" => {
-            "keel bench [PROJECT] [--samples N] [--max-median-us N] [--timeout-ms N] [--json]\n\nBuild once and run a native main with only stdout authority. Check bounded output for consistency across a warmup and all samples. Timings include process startup."
+            "keel bench [PROJECT] [--function NAME --input INT --expect INT --iterations N] [--pgo] [--samples N] [--max-median-us N] [--timeout-ms N] [--json]\n\nBuild once and run a native main with only stdout authority. Check bounded output for consistency across a warmup and all samples. Timings include process startup. --function checks a pure fn(Int) -> Int on every iteration. --pgo trains Clang on the selected workload before measurement."
         }
         "pkg" => {
             "keel pkg list | search [QUERY] | info NAME | why NAME | add NAME [PATH] | remove NAME | update NAME | fetch NAME OWNER/REPO@COMMIT/PATH SHA256 [--project DIR] [--dry-run] [--json]\n\nOmit PATH for a bundled package. PATH is relative to the project. Adding and removing packages never edits their source. Preview a single update before accepting a changed digest."
@@ -44,7 +44,7 @@ pub fn help(command: &str) -> Option<&'static str> {
             "keel check [FILE_OR_PROJECT] [--json] [--profile]\n\nCheck syntax, types, ownership and effects. Defaults to the current project. Does not run tests; incomplete holes exit nonzero."
         }
         "build" => {
-            "keel build [FILE_OR_PROJECT] [--target native|wasm] [-o BINARY] [--emit-c FILE] [--incremental] [--profile] [--json]\n\nBuild a native executable using your C compiler. --target wasm exports pure scalar pub functions as an import-free library. Defaults to the current project; the result prints its executable path. Unresolved holes are rejected.\n\n  keel build -o build/hello\n  ./build/hello --allow-stdout"
+            "keel build [FILE_OR_PROJECT] [--target native|wasm] [--pgo] [-o BINARY] [--emit-c FILE] [--incremental] [--profile] [--json]\n\nBuild a native executable using your C compiler. --target wasm exports pure scalar pub functions as an import-free library. Defaults to the current project; the result prints its executable path. Unresolved holes are rejected. --pgo executes a pure main once for Clang training. KEEL_NATIVE_PROFILE selects dev, release, speed or size.\n\n  keel build -o build/hello\n  ./build/hello --allow-stdout"
         }
         "run" => {
             "keel run [FILE_OR_PROJECT] [-o BINARY] [--emit-c FILE] [--incremental] [--profile] [--json]\n         [--policy POLICY.json | --allow-stdout --allow-net=127.0.0.1:PORT]\n         [--allow-connect=ORIGIN --allow-read=PATH --allow-env=NAME]\n         [--allow-write=PATH --allow-exec=PATH --allow-clock=monotonic]\n\nBuild and run the current project by default. No external authority is granted implicitly. The starter greeting needs --allow-stdout. Policy files cannot be combined with permission overrides.\n\n  keel run --allow-stdout"
@@ -92,14 +92,22 @@ pub fn validate(args: &[String]) -> Result<(), String> {
     let command = args.first().ok_or("expected command")?;
     let (flags, values): (&[&str], &[&str]) = match command.as_str() {
         "bench" => (
-            &["--json"],
-            &["--samples", "--max-median-us", "--timeout-ms"],
+            &["--json", "--pgo"],
+            &[
+                "--samples",
+                "--max-median-us",
+                "--timeout-ms",
+                "--function",
+                "--input",
+                "--expect",
+                "--iterations",
+            ],
         ),
         "check" => (&["--json", "--profile"], &[]),
         "lint" => (&["--json", "--deny-warnings"], &[]),
         "inspect" => (&["--json"], &["--symbol", "--max-chars"]),
         "build" => (
-            &["--json", "--incremental", "--profile"],
+            &["--json", "--incremental", "--profile", "--pgo"],
             &["-o", "--emit-c", "--target"],
         ),
         "run" => (

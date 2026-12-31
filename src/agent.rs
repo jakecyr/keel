@@ -38,6 +38,7 @@ pub fn commands() -> Value {
         {"command":"keel agent search QUERY","purpose":"Search installed guides offline"},
         {"command":"keel pkg list|info|search|why|add|remove|update|fetch --project DIR","purpose":"Inspect local packages or preview a pin change with --dry-run"},
         {"command":"keel test PROJECT --list [--affected-by NAME] --json","purpose":"Plan a selection without running it"},
+        {"command":"keel bench PROJECT --function NAME --input INT --expect INT --iterations N --json","purpose":"Check and time a pure integer function"},
         {"command":"keel bench PROJECT --samples N --json","purpose":"Time a bounded stdout-only native application with consistent output"},
         {"command":"keel verify PROJECT [--workspace] --json","purpose":"Require formatting, checks, lint and fresh tests in both engines"},
         {"command":"keel init PATH","purpose":"Initialize project; preserve existing instructions"},
@@ -51,6 +52,7 @@ pub fn commands() -> Value {
         {"command":"keel test PROJECT [--affected-by FUNCTION | --since BASELINE] --engine both --json","purpose":"Run tests reaching a function or affected by changes since a baseline file/project. Omit selectors for final validation."},
         {"command":"keel test PROJECT --filter NAME --trace --json","purpose":"Return bounded reference execution events for the final or failing case"},
         {"command":"keel test PROJECT --filter NAME --input JSON --engine both --json","purpose":"Replay one structured property or model input within its declared domain"},
+        {"command":"keel test PROJECT --engine both --incremental --summary --json","purpose":"Rerun selected cases with a checked local worker, preserving failure details"},
         {"command":"keel test PROJECT --engine both --incremental --reuse-tests --json","purpose":"Reuse objects and labeled past passes during development. Omit both flags for final validation."},
         {"command":"keel test PROJECT --engine both --profile --json","purpose":"Measure CLI phases and reference calls, steps and owned bytes"},
         {"command":"keel run PROJECT --profile","purpose":"Count native function calls and allocation requests on stderr"},
@@ -235,6 +237,28 @@ fn map(path: Option<&String>, args: &[String]) -> Result<Value> {
     };
     let mut out = json!({"schema":1,"project":project.name,"revision":crate::revision(source),"holes":analysis.holes,"test_count":program.tests.len()});
     if let Some(name) = selected {
+        if let Some((id, ty)) = program
+            .types
+            .iter()
+            .enumerate()
+            .find(|(_, t)| t.name == name)
+            && !program.functions.iter().any(|f| f.name == name)
+        {
+            out["type"] = json!(ty);
+            out["type_id"] = json!(id);
+            out["member_types"] = json!(
+                ty.members
+                    .iter()
+                    .filter_map(|(_, ty)| match ty {
+                        crate::syntax::Type::Named(i) =>
+                            Some((i.to_string(), &program.types[*i].name)),
+                        _ => None,
+                    })
+                    .collect::<std::collections::BTreeMap<_, _>>()
+            );
+            out["incomplete"] = json!(false);
+            return Ok(out);
+        }
         let mut inspect = args.to_vec();
         if crate::option(args, "--max-chars")?.is_none() {
             inspect.extend(["--max-chars".into(), limit.to_string()]);

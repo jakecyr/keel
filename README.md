@@ -34,6 +34,7 @@ your browser.
 | --- | --- |
 | Test retries without a live service | [Substitute files, environment, network, output and time](examples/offline.keel) for each test. |
 | Diagnose a failure | [Trace one case](docs/agent-protocol.md) and compare actual and expected values with sensitive payloads summarized. |
+| Transform data and publish task results | [Use generic types, trait bounds, list closures and bounded channels](examples/pipeline.keel) |
 | Make invalid states explicit | [Use structs, enums, generic functions and typed error propagation](examples/data.keel). |
 | Test an invariant | [Generate lists and records or enumerate all 63 short queue histories](examples/model.keel). |
 | Iterate on a small change | [Reuse native objects and passing tests](docs/agent-protocol.md#opt-in-local-reuse). Run fresh tests for acceptance. |
@@ -45,7 +46,7 @@ your browser.
 On a local 200-property fixture, a warm edit took **145 ms** with 199 cached
 passes and one property rerun in both engines. Running all 200 fresh took
 **1,382 ms**. The first cached run took **2,112 ms**. See the
-[benchmark and limits](docs/blood-comparison.md#what-local-reuse-saves)
+[benchmark and limits](docs/feedback.md#what-local-reuse-saves)
 before choosing a workflow.
 
 <!-- efficiency-banner:start -->
@@ -92,7 +93,7 @@ keel bench examples/ordered.keel --samples 9 --json
 ```
 
 See the [agent protocol](docs/agent-protocol.md), [package guide](docs/packages.md)
-and [Blood comparison](docs/blood-comparison.md) for replication steps and limits.
+and [native feedback measurements](docs/feedback.md) for replication steps and limits.
 
 ## 3. Start your coding agent
 
@@ -114,7 +115,7 @@ During a focused edit in the starter project, `keel inspect --symbol greet --jso
 shows which tests reach `greet`. Run them with `keel test --affected-by greet --engine reference --json`.
 Use `keel test --since ../baseline --engine both --json` for changes across several
 functions. Finish with the complete suite. See [focused validation](docs/agent-protocol.md#focused-validation)
-and [the Blood comparison and local measurements](docs/blood-comparison.md).
+and [local measurements and limits](docs/feedback.md).
 
 ## Terminal output
 
