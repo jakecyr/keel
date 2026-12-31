@@ -88,8 +88,8 @@ pub(crate) fn sanitized_suite(source: &str) {
     limits.timeout_ms = 10000;
     // ASan reserves shadow address space beyond ordinary worker limits.
     limits.memory_mib = 0;
-    for i in 0..program.tests.len() {
-        if !program.tests[i].inputs.is_empty() {
+    for (i, test) in program.tests.iter().enumerate() {
+        if !test.inputs.is_empty() {
             let result = generate::run(
                 source,
                 &program,

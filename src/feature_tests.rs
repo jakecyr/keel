@@ -326,12 +326,8 @@ fn collections_and_results_under_native_memory_sanitizers() {
     // Sanitizer initialization on hosted Intel macOS is much slower than an
     // ordinary native test. Keep the same assertions and a bounded deadline.
     limits.timeout_ms = 10_000;
-    for index in 0..program.tests.len() {
+    for (index, test) in program.tests.iter().enumerate() {
         let (state, failure) = run_worker(&binary, index, &limits, None).unwrap();
-        assert_eq!(
-            state, "TESTED",
-            "{}: {failure:?}",
-            program.tests[index].name
-        );
+        assert_eq!(state, "TESTED", "{}: {failure:?}", test.name);
     }
 }
