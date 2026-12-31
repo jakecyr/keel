@@ -1034,9 +1034,10 @@ input[type="radio"] {
   border-radius: 4px;
 }
 .copy-block pre {
-  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   margin: 0;
-  padding: 26px 75px 26px 22px;
+  padding: 50px 20px 22px;
   font: 13px/1.9 var(--mono);
 }
 .copy {
@@ -1046,12 +1047,16 @@ input[type="radio"] {
   background: #3d4c50;
   border: 1px solid #74847e;
   color: var(--paper);
-  padding: 5px 9px;
+  padding: 8px 13px;
   border-radius: 3px;
   font: 12px var(--mono);
 }
 .copy:hover {
   background: #52635f;
+}
+.copy:focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
 }
 .copy-status {
   min-height: 25px;

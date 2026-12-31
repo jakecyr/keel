@@ -92,6 +92,29 @@ cover Apple M5 Pro, macOS ARM64, release compilers and Apple Clang 21 at
 These scripted measurements cannot establish changes in agent cost, acceptance
 rate or time to a correct repair. No paid agent evaluation was run.
 
+## Check against the integrated toolchain
+
+The [repeat run](../benchmarks/results/feedback-129e9ad.json) compares the
+same baseline with the compiler at `129e9ad` after all seven extensions.
+Median filtered test time fell from 713.62 to 131.74 ms. The large integer
+search fell from 93.90 to 30.51 ms. Resident edit checks took 2.95 and
+2.47 ms respectively.
+
+The fixed eight-item program **slowed** from 10.39 to 13.35 ms on this run.
+Apple Clang reduced the lookup loop in both programs to the same bit test.
+That program gives little information about actual list traversal.
+
+In a [separate measurement](../benchmarks/results/runtime-lengths-129e9ad.json)
+the executable read the length at runtime. Two million lookups took 5.09
+versus 5.18 ms at eight items, and 100.75 versus 24.73 ms at 256 items.
+Some short lists were slower. This workload benefits most when a scan can
+use whole blocks. The results include startup, a single environment read
+and a check of the hit count. The JSON includes the exact Keel program.
+To reproduce, build it with each compiler using the default native flags.
+For each reported length set `KEEL_SAMPLE_SIZE` and run each binary with
+`--allow-env=KEEL_SAMPLE_SIZE`. Randomize order within each pair, discard the
+first pair as warmup and take the median of the next 11 pairs.
+
 ## What local reuse saves
 
 Compare the same [release-mode compiler](https://github.com/jakecyr/keel/commit/6afe6e8)

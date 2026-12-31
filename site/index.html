@@ -155,10 +155,13 @@ Affected tests
 </section>
 <section id="start" class="start-section"><div class="wrap section">
   <div class="section-head"><p class="eyebrow">05 / FROM ZERO TO HELLO</p><h2>Your next project<br>starts here.</h2><p>Install the compiler, create a project, and give your agent its starting context. No Keel-specific agent plugin required.</p></div>
-  <div class="setup-step"><div class="setup-heading"><span>01</span><h3>Install Keel</h3></div><div class="setup-body"><div class="install-tabs" role="tablist" aria-label="Installation method"><button id="install-source" role="tab" aria-selected="true" aria-controls="install-panel" data-install="source">Source</button><button id="install-macos" role="tab" aria-selected="false" aria-controls="install-panel" tabindex="-1" data-install="macos">macOS</button><button id="install-linux" role="tab" aria-selected="false" aria-controls="install-panel" tabindex="-1" data-install="linux">Linux</button></div><div id="install-panel" role="tabpanel" aria-labelledby="install-source"><div class="copy-block"><pre><code id="install-code">git clone --branch feat/agent-test-feedback --single-branch https://github.com/jakecyr/keel.git
+  <div class="setup-step"><div class="setup-heading"><span>01</span><h3>Install Keel</h3></div><div class="setup-body"><div class="install-tabs" role="tablist" aria-label="Installation method"><button id="install-source" role="tab" aria-selected="true" aria-controls="install-panel" data-install="source">Source</button><button id="install-macos" role="tab" aria-selected="false" aria-controls="install-panel" tabindex="-1" data-install="macos">macOS</button><button id="install-linux" role="tab" aria-selected="false" aria-controls="install-panel" tabindex="-1" data-install="linux">Linux</button></div><div id="install-panel" role="tabpanel" aria-labelledby="install-source"><div class="copy-block"><pre><code id="install-code">git clone --single-branch \
+  --branch feat/agent-test-feedback \
+  https://github.com/jakecyr/keel.git
 cd keel
 cargo build --release --locked
 export PATH="$PWD/target/release:$PATH"
+cd ..
 keel doctor</code></pre><button class="copy" data-copy="install-code" aria-label="Copy installation commands">Copy</button></div><p id="install-note">Build the development branch with Rust, Cargo and a C compiler to try these examples. The macOS and Linux tabs install the latest release, which may predate these features.</p></div><a href="https://github.com/jakecyr/keel/blob/master/docs/installation.md">All installation options</a> · <a href="https://github.com/jakecyr/keel/blob/master/scripts/install.sh">Review the installer</a></div></div>
   <div class="setup-step"><div class="setup-heading"><span>02</span><h3>Create a project</h3></div><div class="setup-body"><div class="copy-block"><pre><code id="project-code">keel init hello-keel
 cd hello-keel
