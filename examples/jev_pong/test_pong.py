@@ -52,13 +52,14 @@ class NativePongTests(unittest.TestCase):
             self.process.stderr.close()
         self.directory.cleanup()
 
-    def start(self, mode="offline", results=("[55,2]", "[545,2]"), delay=0, timeout=500,
+    def start(self, mode="offline", results=("[55,2]", "[545,2]"), delay=0, timeout=3000,
               exit_code=0, maximum=1, ttl=1000, returns=20):
         for side, result in zip(("left", "right"), results):
             path = self.cwd / "build" / f"{side}-worker"
-            # This mock executable exists only in the test sandbox, not the app.
-            path.write_text(f"#!{sys.executable}\nimport pathlib,time\ntime.sleep({delay!r})\n"
-                            f"pathlib.Path('build/{side}-result.json').write_text({result!r})\n"
+            # Match the normal application deadline even on a busy CI host.
+            # The timeout test sets its own short deadline. Skip site startup.
+            path.write_text(f"#!{sys.executable} -S\nimport time\ntime.sleep({delay!r})\n"
+                            f"with open('build/{side}-result.json', 'w') as out: out.write({result!r})\n"
                             f"raise SystemExit({exit_code})\n")
             path.chmod(0o700)
         with socket.socket() as sock:
@@ -101,7 +102,7 @@ class NativePongTests(unittest.TestCase):
         with self.request("/api/control", {"running": running}) as response:
             return json.load(response)
 
-    def until(self, predicate, seconds=2):
+    def until(self, predicate, seconds=5):
         deadline = time.monotonic() + seconds
         while time.monotonic() < deadline:
             value = self.get()

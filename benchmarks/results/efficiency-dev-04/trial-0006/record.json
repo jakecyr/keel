@@ -23,7 +23,7 @@
     "workspace-write",
     "--skip-git-repo-check",
     "-C",
-    "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-tbe7rc28",
+    "[temporary-workspace----------------------------------------------------------]",
     "--model",
     "gpt-6-astra",
     "-c",
@@ -33,7 +33,7 @@
   "events": [
     {
       "type": "thread.started",
-      "thread_id": "01a0fff5-e088-7322-b13e-c18be9a5a93a"
+      "thread_id": "[session---------------------------]"
     },
     {
       "type": "turn.started"
@@ -109,7 +109,7 @@
       }
     }
   ],
-  "events_sha256": "1bbd34c594a529cd9ba939773bc5588aa3bac11194eddd321b9aabaab1637190",
+  "events_sha256": "0e490ef215ebca5c92c2ab0999671e5cfdc2a0c93ebc85996a70ab9a2bc8a6fe",
   "stderr": "",
   "error": null,
   "elapsed_seconds": 17.3065980829997,
@@ -215,5 +215,9 @@
     "token budget exceeded"
   ],
   "accepted": false,
-  "integrity_sha256": "662a2bb6c4c24915ce8cda01ac4aefd6033e25262dbcc2c467dad7315547ca64"
+  "publication_redactions": {
+    "original_record_sha256": "662a2bb6c4c24915ce8cda01ac4aefd6033e25262dbcc2c467dad7315547ca64",
+    "original_events_sha256": "1bbd34c594a529cd9ba939773bc5588aa3bac11194eddd321b9aabaab1637190"
+  },
+  "integrity_sha256": "f5cb5d736ff982120cff1412ccc85456272a8fbf73c252a903de945efcf63a31"
 }

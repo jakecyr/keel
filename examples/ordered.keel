@@ -1,0 +1,39 @@
+fn frequency(sorted: read List<Int>, key: Int) -> Int {
+    let first = list.lower_bound(sorted, key)
+    if key == 9223372036854775807 { return list.len(sorted) - first }
+    return list.lower_bound(sorted, key + 1) - first
+}
+
+property "binary range matches a scan" (xs in gen.list(min: -20, max: 20, length: 72), key in gen.int(min: -23, max: 23)) {
+    var sorted = list.clone(xs)
+    list.sort(edit sorted)
+    var below = 0
+    var total = 0
+    for x in xs {
+        total = total + x
+        if x < key { below = below + 1 }
+    }
+    assert list.sum(sorted) == total
+    assert list.lower_bound(sorted, key) == below
+    assert frequency(sorted, key) == list.count(xs, key)
+}
+
+test "empty, duplicates and signed extremes" {
+    var xs = []
+    list.sort(edit xs)
+    list.reverse(edit xs)
+    assert list.sum(xs) == 0
+    assert list.lower_bound(xs, 10) == 0
+    var ys = [9223372036854775807, -4, 0, -4, -9223372036854775807 - 1]
+    list.sort(edit ys)
+    assert list.lower_bound(ys, -4) == 1
+    assert frequency(ys, 9223372036854775807) == 1
+    list.reverse(edit ys)
+    assert ys == [9223372036854775807, 0, -4, -4, -9223372036854775807 - 1]
+}
+
+fn main() {
+    var xs = [7, 1, 2, 1]
+    list.sort(edit xs)
+    assert frequency(xs, 1) == 2
+}

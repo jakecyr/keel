@@ -3,7 +3,7 @@
   "displayName": "Keel Language",
   "description": "Syntax highlighting and basic editing support for the experimental Keel language.",
   "version": "0.1.0",
-  "publisher": "jakecyr",
+  "publisher": "keel-contributors",
   "license": "MIT",
   "engines": {
     "vscode": "^1.85.0"
