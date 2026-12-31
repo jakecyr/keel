@@ -159,6 +159,7 @@ impl Previous<'_> {
     // contracts) in order. Holes carry absolute offsets, so don't reuse them.
     fn compatible(&self, source: &str, program: &Program) -> bool {
         self.analysis.holes.is_empty()
+            && self.program.types == program.types
             && self.program.functions.len() == program.functions.len()
             && self
                 .program
@@ -202,6 +203,14 @@ pub fn check(source: &str, program: &Program, previous: Option<Previous<'_>>) ->
                 f.start,
                 "name",
                 "reserved function name",
+            ));
+        }
+        if program.data_op(&f.name).is_some() {
+            return Err(Diagnostic::new(
+                source,
+                f.start,
+                "duplicate_name",
+                "function conflicts with a struct constructor",
             ));
         }
         if signatures
@@ -254,6 +263,7 @@ pub fn check(source: &str, program: &Program, previous: Option<Previous<'_>>) ->
     }
     let mut c = Checker {
         source,
+        program,
         signatures,
         analysis: Analysis::default(),
         function: String::new(),
@@ -278,6 +288,13 @@ pub fn check(source: &str, program: &Program, previous: Option<Previous<'_>>) ->
         c.in_test = false;
         let mut env = Env::new();
         for p in &f.params {
+            if matches!(p.ty, Type::Generic(_)) && !matches!(p.mode, Mode::Read | Mode::Take) {
+                return c.err(
+                    f.start,
+                    "parameter_mode",
+                    "generic parameters must be read or take",
+                );
+            }
             if p.ty == Type::Unit
                 || (p.ty.owned() && p.mode == Mode::Value)
                 || (!p.ty.owned() && p.mode != Mode::Value)
@@ -368,6 +385,7 @@ pub fn check(source: &str, program: &Program, previous: Option<Previous<'_>>) ->
     Ok(c.analysis)
 }
 struct Checker<'a> {
+    program: &'a Program,
     source: &'a str,
     signatures: BTreeMap<String, Signature>,
     analysis: Analysis,
@@ -380,6 +398,24 @@ struct Checker<'a> {
     edits: BTreeSet<String>,
 }
 impl Checker<'_> {
+    fn label(&self, ty: Type) -> String {
+        match ty {
+            Type::Named(id) => self.program.types[id].name.clone(),
+            Type::Generic(id) => self
+                .program
+                .functions
+                .iter()
+                .find(|f| f.name == self.function)
+                .and_then(|f| f.generics.get(id))
+                .cloned()
+                .unwrap_or_else(|| format!("type parameter {id}")),
+            Type::ListInt => "List<Int>".into(),
+            Type::OptionInt => "Option<Int>".into(),
+            Type::ResultIntText => "Result<Int, Text>".into(),
+            Type::ResultTextText => "Result<Text, Text>".into(),
+            _ => format!("{ty:?}"),
+        }
+    }
     fn err<T>(&self, at: usize, kind: &str, message: impl Into<String>) -> DResult<T> {
         Err(Diagnostic::new(self.source, at, kind, message))
     }
@@ -400,7 +436,7 @@ impl Checker<'_> {
             return self.err(
                 e.at,
                 "type_mismatch",
-                format!("expected {ty:?}, found {actual:?}"),
+                format!("expected {}, found {}", self.label(ty), self.label(actual)),
             );
         }
         Ok(())
@@ -664,7 +700,14 @@ impl Checker<'_> {
                 Type::Unit
             }
             Call(name, args) => {
-                let sig = self.signatures.get(name).cloned().or_else(|| builtin(name)).ok_or_else(|| Diagnostic::new(self.source, e.at, "unknown_function", format!("unknown function '{name}'; dependencies are never installed implicitly")))?;
+                let sig = self.signatures.get(name).cloned().or_else(|| builtin(name)).or_else(||self.program.data_op(name).map(|op|{
+                    let (params,result)=match op{
+                        DataOp::Construct(id,_,params)=>(params.iter().map(|ty|(*ty,if ty.owned(){Mode::Take}else{Mode::Value})).collect(),Type::Named(id)),
+                        DataOp::Field(id,_,ty)=>(vec![(Type::Named(id),Mode::Read)],ty),
+                        DataOp::Clone(id)=>(vec![(Type::Named(id),Mode::Read)],Type::Named(id))
+                    };
+                    Signature{params,result,effects:vec![]}
+                })).ok_or_else(|| Diagnostic::new(self.source, e.at, "unknown_function", format!("unknown function '{name}'; dependencies are never installed implicitly")))?;
                 self.effects(e.at, &sig.effects)?;
                 if args.len() != sig.params.len() {
                     return self.err(
@@ -692,6 +735,7 @@ impl Checker<'_> {
                 // A read argument stays borrowed through the entire call, including later argument evaluation.
                 let saved_reads = self.reads.clone();
                 let saved_edits = self.edits.clone();
+                let mut inferred = BTreeMap::new();
                 for (arg, (ty, mode)) in args.iter().zip(&sig.params) {
                     if *mode == Mode::Edit {
                         let Edit(name) = &arg.kind else {
@@ -734,12 +778,30 @@ impl Checker<'_> {
                             return self.err(
                                 arg.at,
                                 "type_mismatch",
-                                format!("expected {ty:?}, found {:?}", b.ty),
+                                format!("expected {}, found {}", self.label(*ty), self.label(b.ty)),
                             );
                         }
                         self.edits.insert(name.clone());
                     } else {
-                        self.expect(arg, env, *ty, *mode == Mode::Take)?;
+                        if let Type::Generic(id) = ty {
+                            let actual = self.expr(
+                                arg,
+                                env,
+                                inferred.get(id).copied(),
+                                *mode == Mode::Take,
+                            )?;
+                            if actual == Type::Unit
+                                || inferred.insert(*id, actual).is_some_and(|ty| ty != actual)
+                            {
+                                return self.err(
+                                    arg.at,
+                                    "type_mismatch",
+                                    "type parameter requires matching non-Unit arguments",
+                                );
+                            }
+                        } else {
+                            self.expect(arg, env, *ty, *mode == Mode::Take)?;
+                        }
                         if *mode == Mode::Read
                             && let Var(name) = &arg.kind
                         {
@@ -754,7 +816,10 @@ impl Checker<'_> {
                     .entry(self.function.clone())
                     .or_default()
                     .insert(name.clone());
-                sig.result
+                match sig.result {
+                    Type::Generic(id) => inferred[&id],
+                    ty => ty,
+                }
             }
         })
     }
@@ -778,15 +843,49 @@ impl Checker<'_> {
                     name,
                     annotation,
                     value,
+                    propagate,
                 } => {
-                    let ty = self.expr(value, env, *annotation, true)?;
+                    let mut ty = self.expr(
+                        value,
+                        env,
+                        if *propagate { None } else { *annotation },
+                        true,
+                    )?;
+                    if *propagate {
+                        if self.in_test {
+                            return self.err(
+                                stmt.at,
+                                "test_return",
+                                "tests cannot propagate errors past assertions",
+                            );
+                        }
+                        let Some((ok, err)) = self.program.result_parts(ty) else {
+                            return self.err(
+                                stmt.at,
+                                "propagation",
+                                "? requires a result with Ok and Err payloads",
+                            );
+                        };
+                        if self
+                            .program
+                            .result_parts(self.result)
+                            .is_none_or(|(_, target)| target != err)
+                        {
+                            return self.err(
+                                stmt.at,
+                                "propagation",
+                                "the function must return a result with the same error type",
+                            );
+                        }
+                        ty = ok;
+                    }
                     if let Some(t) = annotation
                         && *t != ty
                     {
                         return self.err(
                             stmt.at,
                             "type_mismatch",
-                            format!("expected {t:?}, found {ty:?}"),
+                            format!("expected {}, found {}", self.label(*t), self.label(ty)),
                         );
                     }
                     if ty == Type::Unit {
@@ -931,7 +1030,18 @@ impl Checker<'_> {
                 }
                 StmtKind::Match(value, arms) => {
                     let ty = self.expr(value, env, None, false)?;
+                    let custom;
                     let variants: &[(&str, Option<Type>)] = match ty {
+                        Type::Named(i) if self.program.types[i].tagged => {
+                            custom = self.program.types[i]
+                                .members
+                                .iter()
+                                .map(|(name, ty)| {
+                                    (name.as_str(), (*ty != Type::Unit).then_some(*ty))
+                                })
+                                .collect::<Vec<_>>();
+                            &custom
+                        }
                         Type::OptionInt => &[("Some", Some(Type::Int)), ("None", None)],
                         Type::ResultTextText => {
                             &[("Ok", Some(Type::Text)), ("Err", Some(Type::Text))]
@@ -943,7 +1053,7 @@ impl Checker<'_> {
                             return self.err(
                                 stmt.at,
                                 "match_type",
-                                "match requires Option<Int>, Result<Int, Text>, or Result<Text, Text>",
+                                "match requires an enum, option or result",
                             );
                         }
                     };

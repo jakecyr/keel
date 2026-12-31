@@ -105,18 +105,21 @@ impl Project {
             let protected = protected_source(&path)?;
             vec![(path, protected)]
         };
+        let mut types = Vec::new();
         for (path, protected) in paths {
             let source = files::read(&path, files::SOURCE_LIMIT)?;
             if project.manifest.is_some() {
-                crate::syntax::parse(&source).map_err(|d| {
-                    format!(
-                        "{}:{}:{}: each project file must parse independently: {}",
-                        path.display(),
-                        d.line,
-                        d.column,
-                        d.message
-                    )
-                })?;
+                types = crate::syntax::parse_with_types(&source, types)
+                    .map_err(|d| {
+                        format!(
+                            "{}:{}:{}: each project file must parse independently: {}",
+                            path.display(),
+                            d.line,
+                            d.column,
+                            d.message
+                        )
+                    })?
+                    .types;
             }
             let start = project.source.len();
             project.source.push_str(&source);

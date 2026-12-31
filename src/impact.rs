@@ -70,7 +70,11 @@ fn subset(program: &Program, analysis: &Analysis, names: Names, mut report: Valu
     report["total"] = json!(program.tests.len());
     report["omitted"] = json!(program.tests.len() - tests.len());
     Selection {
-        program: Program { functions, tests },
+        program: Program {
+            types: program.types.clone(),
+            functions,
+            tests,
+        },
         // Preserve whole-source holes and original offsets for diagnostics.
         analysis: Analysis {
             calls,
@@ -108,6 +112,10 @@ fn since(
     // In a checked program, a deleted function cannot still have callers.
     // Any surviving caller that stopped calling it is itself changed.
     let mut names = affected(analysis, &changed);
+    let types_changed = program.types != old.types;
+    if types_changed {
+        names.extend(program.tests.iter().map(|t| t.name.clone()));
+    }
     let mut before: BTreeMap<_, _> = old
         .tests
         .iter()
@@ -123,7 +131,7 @@ fn since(
     Ok((
         names,
         json!({
-            "mode":"since", "base_revision":revision(&old_source),
+            "mode":"since","types_changed":types_changed, "base_revision":revision(&old_source),
             "changed_functions":changed, "changed_tests":changed_tests,
             "removed_functions":previous.keys().collect::<Vec<_>>(),
             "removed_tests":before.keys().collect::<Vec<_>>(),

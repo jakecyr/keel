@@ -31,13 +31,20 @@ pub enum Type {
     OptionInt,
     ResultIntText,
     ResultTextText,
+    Named(usize),
+    Generic(usize),
     Unit,
 }
 impl Type {
     pub fn owned(self) -> bool {
         matches!(
             self,
-            Self::Text | Self::ListInt | Self::ResultIntText | Self::ResultTextText
+            Self::Named(_)
+                | Self::Generic(_)
+                | Self::Text
+                | Self::ListInt
+                | Self::ResultIntText
+                | Self::ResultTextText
         )
     }
 }
@@ -80,6 +87,7 @@ pub struct Stmt {
 #[derive(Clone, Debug)]
 pub enum StmtKind {
     Bind {
+        propagate: bool,
         mutable: bool,
         name: String,
         annotation: Option<Type>,
@@ -102,6 +110,7 @@ pub struct MatchArm {
 }
 #[derive(Clone, Debug)]
 pub struct Function {
+    pub generics: Vec<String>,
     pub name: String,
     pub public: bool,
     pub params: Vec<Param>,
@@ -143,8 +152,71 @@ pub struct Test {
     pub at: usize,
     pub end: usize,
 }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DataType {
+    pub name: String,
+    pub public: bool,
+    pub tagged: bool,
+    pub members: Vec<(String, Type)>,
+    depth: usize,
+}
+pub enum DataOp {
+    Construct(usize, usize, Vec<Type>),
+    Field(usize, usize, Type),
+    Clone(usize),
+}
+impl Program {
+    pub fn data_op(&self, name: &str) -> Option<DataOp> {
+        if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
+            return None;
+        }
+        let (base, op) = name.split_once('.').unwrap_or((name, ""));
+        let id = self.types.iter().position(|d| d.name == base)?;
+        let data = &self.types[id];
+        if op == "clone" {
+            return Some(DataOp::Clone(id));
+        }
+        if op.is_empty() && !data.tagged {
+            return Some(DataOp::Construct(
+                id,
+                0,
+                data.members.iter().map(|m| m.1).collect(),
+            ));
+        }
+        let index = data.members.iter().position(|m| m.0 == op)?;
+        let ty = data.members[index].1;
+        Some(if data.tagged {
+            DataOp::Construct(id, index, if ty == Type::Unit { vec![] } else { vec![ty] })
+        } else {
+            DataOp::Field(id, index, ty)
+        })
+    }
+    pub fn result_parts(&self, ty: Type) -> Option<(Type, Type)> {
+        match ty {
+            Type::ResultIntText => Some((Type::Int, Type::Text)),
+            Type::ResultTextText => Some((Type::Text, Type::Text)),
+            Type::Named(i) => {
+                let data = &self.types[i];
+                if data.tagged
+                    && let [(ok, a), (err, b)] = &data.members[..]
+                    && ok == "Ok"
+                    && err == "Err"
+                    && *a != Type::Unit
+                    && *b != Type::Unit
+                {
+                    Some((*a, *b))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Program {
+    pub types: Vec<DataType>,
     pub functions: Vec<Function>,
     pub tests: Vec<Test>,
 }
@@ -248,7 +320,7 @@ fn lex(source: &str) -> DResult<Vec<Token>> {
             if let Some(p) = pair {
                 i += 2;
                 TokenKind::Symbol(p.into())
-            } else if b"{}[]():,;.+-*/%<>=!".contains(&bytes[i]) {
+            } else if b"{}[]():,;.+-*/%<>=!?".contains(&bytes[i]) {
                 i += 1;
                 TokenKind::Symbol(source[start..i].into())
             } else {
@@ -270,6 +342,9 @@ fn lex(source: &str) -> DResult<Vec<Token>> {
 }
 
 pub fn parse(source: &str) -> DResult<Program> {
+    parse_with_types(source, Vec::new())
+}
+pub fn parse_with_types(source: &str, types: Vec<DataType>) -> DResult<Program> {
     if source.len() > 4 * 1024 * 1024 {
         return Err(Diagnostic::new(
             source,
@@ -281,12 +356,16 @@ pub fn parse(source: &str) -> DResult<Program> {
     Parser {
         source,
         tokens: lex(source)?,
+        types,
+        generics: Vec::new(),
         pos: 0,
         depth: 0,
     }
     .program()
 }
 struct Parser<'a> {
+    types: Vec<DataType>,
+    generics: Vec<String>,
     source: &'a str,
     tokens: Vec<Token>,
     pos: usize,
@@ -365,11 +444,23 @@ impl Parser<'_> {
                 self.expect(",")?;
                 self.expect("Text")?;
                 self.expect(">")?;
-                Ok(if payload == "Int" { Type::ResultIntText } else { Type::ResultTextText })
+                Ok(if payload == "Int" {
+                    Type::ResultIntText
+                } else {
+                    Type::ResultTextText
+                })
             }
-            _ => self.error(
-                "supported types: Int, Bool, Text, Unit, List<Int>, Option<Int>, Result<Int, Text>, Result<Text, Text>",
-            ),
+            name => {
+                if let Some(i) = self.generics.iter().position(|x| x == name) {
+                    return Ok(Type::Generic(i));
+                }
+                if let Some(i) = self.types.iter().position(|ty| ty.name == name) {
+                    return Ok(Type::Named(i));
+                }
+                self.error(format!(
+                    "unknown type '{name}'. Declare structs and enums before use"
+                ))
+            }
         }
     }
     fn path(&mut self) -> DResult<String> {
@@ -397,14 +488,92 @@ impl Parser<'_> {
             self.error("expected integer bound")
         }
     }
+    fn type_name(&mut self) -> DResult<String> {
+        let name = self.ident()?;
+        if !name.starts_with(|c: char| c.is_ascii_uppercase())
+            || matches!(
+                name.as_str(),
+                "Int" | "Text" | "Bool" | "Unit" | "Option" | "List" | "Result"
+            )
+            || self.types.iter().any(|t| t.name == name)
+        {
+            return self.error("type names must be unique, start with an uppercase letter and avoid built-in types");
+        }
+        Ok(name)
+    }
+    fn data_type(&mut self, public: bool) -> DResult<()> {
+        let tagged = self.eat("enum");
+        if !tagged {
+            self.expect("struct")?;
+        }
+        let name = self.type_name()?;
+        self.expect("{")?;
+        let mut members = Vec::new();
+        let mut depth = 1;
+        while !self.eat("}") {
+            let field = self.ident()?;
+            if field == "clone" || members.iter().any(|(n, _)| *n == field) {
+                return self.error("duplicate or reserved member name");
+            }
+            let ty = if tagged && !self.at("(") {
+                Type::Unit
+            } else {
+                self.expect(if tagged { "(" } else { ":" })?;
+                let ty = self.ty()?;
+                if ty == Type::Unit {
+                    return self.error("Unit cannot be stored");
+                }
+                if tagged {
+                    self.expect(")")?;
+                }
+                ty
+            };
+            if let Type::Named(i) = ty {
+                depth = depth.max(self.types[i].depth + 1);
+            }
+            if depth > 32 || members.len() >= 256 {
+                return self.error("data types allow 256 members and 32 levels of nesting");
+            }
+            members.push((field, ty));
+            if !self.at("}") {
+                self.expect(",")?;
+            }
+        }
+        if members.is_empty() {
+            return self.error("data types require at least one member");
+        }
+        self.types.push(DataType {
+            name,
+            tagged,
+            members,
+            public,
+            depth,
+        });
+        Ok(())
+    }
     fn program(&mut self) -> DResult<Program> {
         let mut functions = Vec::new();
         let mut tests = Vec::new();
         while self.current().kind != TokenKind::Eof {
             let start = self.current().start;
             let public = self.eat("pub");
-            if self.eat("fn") {
+            if self.at("struct") || self.at("enum") {
+                self.data_type(public)?;
+            } else if self.eat("fn") {
                 let name = self.ident()?;
+                if self.eat("<") {
+                    loop {
+                        let ty = self.type_name()?;
+                        if self.generics.contains(&ty) {
+                            return self.error("duplicate type parameter");
+                        }
+                        self.generics.push(ty);
+                        if !self.eat(",") {
+                            break;
+                        }
+                    }
+                    self.expect(">")?;
+                }
                 self.expect("(")?;
                 let mut params = Vec::new();
                 if !self.at(")") {
@@ -459,7 +628,14 @@ impl Parser<'_> {
                 let body_start = self.current().start;
                 let body = self.block()?;
                 let end = self.tokens[self.pos - 1].end;
+                for i in 0..self.generics.len() {
+                    if !params.iter().any(|p| p.ty == Type::Generic(i)) {
+                        return self
+                            .error("each type parameter must occur in the input parameters");
+                    }
+                }
                 functions.push(Function {
+                    generics: std::mem::take(&mut self.generics),
                     name,
                     public,
                     params,
@@ -548,10 +724,14 @@ impl Parser<'_> {
                     end: self.tokens[self.pos - 1].end,
                 });
             } else {
-                return self.error("expected fn, test, or property");
+                return self.error("expected struct, enum, fn, test, or property");
             }
         }
-        Ok(Program { functions, tests })
+        Ok(Program {
+            types: std::mem::take(&mut self.types),
+            functions,
+            tests,
+        })
     }
     fn block(&mut self) -> DResult<Vec<Stmt>> {
         self.enter()?;
@@ -596,6 +776,7 @@ impl Parser<'_> {
                     name,
                     annotation,
                     value: self.expr(0)?,
+                    propagate: self.eat("?"),
                 }
             } else if self.eat("return") {
                 StmtKind::Return(if self.at("}") || self.at(";") {

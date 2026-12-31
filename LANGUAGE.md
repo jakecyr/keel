@@ -88,6 +88,54 @@ test "first occurrences" {
 }
 ```
 
+## Structs, enums and generic functions
+
+```keel
+struct Count { value: Int }
+enum Parsed { Ok(Count), Err(Text) }
+
+fn parse(text: read Text) -> Parsed {
+    let n = text.parse_int(text)?
+    return Parsed.Ok(Count(n))
+}
+
+fn same<T>(left: read T, right: read T) -> Bool {
+    return left == right
+}
+
+test "parsed count" {
+    match parse("42") {
+        Ok(count) => { assert same(Count.value(count), 42) }
+        Err(_message) => { assert false }
+    }
+}
+```
+
+Declare data types before use, including across files in manifest order.
+`struct Row { name: Text, score: Int }` creates a nominal type. Construct it
+with `Row("Ana", 42)`. `Row.score(row)` reads a scalar. `Row.name(row)` returns
+an owned copy. Use `Row.clone(row)` for a deep copy. A constructor consumes
+owned fields, so pass a local as `take name`. `enum Status { Ready, Bad(Text) }`
+has constructors `Status.Ready()` and `Status.Bad("reason")`. Match all variants,
+using `Ready => { ... }` and `Bad(reason) => { ... }`. Owned match payloads
+are borrowed. Named types use the same read, edit and take rules as lists.
+
+Generic functions infer each type parameter from arguments. Use
+`fn same<T>(a: read T, b: read T) -> Bool { return a == b }` or
+`fn identity<T>(x: take T) -> T { return x }`. Parameters of type T require
+read or take. Scalar callers pass values normally. An owned variable passed
+to a take parameter needs `take`. Type parameters support equality and
+transfer. Arithmetic and field access require concrete types.
+
+Within a result-returning function, `let n = text.parse_int(input)?` binds
+the success value or immediately returns the error through postconditions
+and cleanup. Use `?` only at the end of a let or var initializer. Both
+built-in results and enums declared as `enum Lookup { Ok(Row), Err(Text) }`
+support this form. The enclosing result must have the same error type.
+Tests must handle errors explicitly.
+
+See [data.keel](examples/data.keel) for nested typed errors.
+
 ## Recoverable errors
 
 Handle both arms of Option/Result with `match`. There are no implicit nulls,
@@ -236,7 +284,7 @@ before granting executable authority or launching generated code.
 
 ## Not implemented
 
-General records/unions/generics, modules/packages, shared ownership, closures,
+Generic or recursive data types, modules/packages, shared ownership, closures,
 general structured tasks/channels, capability simulation, formal proofs, and Cranelift are
 not supported. Native compilation currently lowers through C and your system C
 compiler. The HTTP host is an example, not a production web framework.

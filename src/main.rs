@@ -533,12 +533,12 @@ fn inspect(source: &str, program: &Program, analysis: &Analysis, args: &[String]
             .filter(|(_, calls)| calls.contains(&f.name))
             .map(|(n, _)| n)
             .collect::<Vec<_>>();
-        functions.push(json!({"target":format!("fn:{}",f.name),"name":f.name,"public":f.public,"parameters":f.params,"result":f.result,"effects":f.effects,"source":snippet,"dependencies":dependencies,"callers":callers,"contracts":{"requires":f.requires.len(),"ensures":f.ensures.len(),"assurance":"ENFORCED when executed"}}));
+        functions.push(json!({"target":format!("fn:{}",f.name),"name":f.name,"public":f.public,"generics":f.generics,"parameters":f.params,"result":f.result,"effects":f.effects,"source":snippet,"dependencies":dependencies,"callers":callers,"contracts":{"requires":f.requires.len(),"ensures":f.ensures.len(),"assurance":"ENFORCED when executed"}}));
     }
     if functions.is_empty() && selected.is_some() {
         return Err("symbol not found".into());
     }
-    let mut report = json!({"revision":revision(source),"functions":functions,"holes":analysis.holes,"tests":program.tests.iter().map(|t|&t.name).collect::<Vec<_>>(),"incomplete":incomplete,"source_character_budget":limit,"resource_behavior":{"allocation":"Text operations, list construction/growth/cloning, and owned error values may allocate; transitive costs and bounds are not analyzed","deep_copies":"only explicit library operations","external_behavior":"HTTP adapter is trusted native code"}});
+    let mut report = json!({"revision":revision(source),"functions":functions,"types":program.types,"holes":analysis.holes,"tests":program.tests.iter().map(|t|&t.name).collect::<Vec<_>>(),"incomplete":incomplete,"source_character_budget":limit,"resource_behavior":{"allocation":"Text operations, list construction/growth/cloning, and owned error values may allocate; transitive costs and bounds are not analyzed","deep_copies":"only explicit library operations","external_behavior":"HTTP adapter is trusted native code"}});
     if let Some(name) = selected {
         report["affected_tests"] = json!(impact::affected(analysis, &BTreeSet::from([name])));
     }
@@ -626,8 +626,8 @@ fn edit_context(
         );
         }
         // Parse in isolation first: reject attempts to escape the body and inject declarations.
-        let wrapper = format!("fn placeholder() {body}");
-        let parsed = syntax::parse(&wrapper)
+        let wrapper = format!("{}{body}", &source[function.start..function.body_start]);
+        let parsed = syntax::parse_with_types(&wrapper, program.types.clone())
             .map_err(|d| format!("invalid replacement body: {}", d.message))?;
         if parsed.functions.len() != 1
             || !parsed.tests.is_empty()
@@ -746,12 +746,12 @@ fn review(source: &str, program: &Program, args: &[String]) -> Result<Value> {
     let names: BTreeSet<_> = before.keys().chain(after.keys()).copied().collect();
     let test_changes:Vec<_>=names.into_iter().filter(|name|before.get(name)!=after.get(name)).map(|name|json!({"test":name,"added":!before.contains_key(name),"removed":!after.contains_key(name),"acceptance_review_required":true})).collect();
     Ok(
-        json!({"revision":revision(source),"base_revision":revision(&old_source),"changes":changes,"test_changes":test_changes,"test_declarations_before":old.tests.len(),"test_declarations_after":program.tests.len(),"assurance":"UNKNOWN: review does not run tests or prove behavior","limitations":["test comparisons are textual, not semantic","resource estimates and transitive impact are not computed"]}),
+        json!({"revision":revision(source),"base_revision":revision(&old_source),"changes":changes,"types_changed":old.types!=program.types,"test_changes":test_changes,"test_declarations_before":old.tests.len(),"test_declarations_after":program.tests.len(),"assurance":"UNKNOWN: review does not run tests or prove behavior","limitations":["test comparisons are textual, not semantic","resource estimates and transitive impact are not computed"]}),
     )
 }
 fn usage() {
     terminal::document(
-        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
+        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N] [--trace]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
     );
 }
 fn execute() -> Result<i32> {
@@ -899,10 +899,12 @@ fn execute() -> Result<i32> {
         ),
         "fmt" => {
             let mut changed = Vec::new();
+            let mut types = Vec::new();
             for part in &project.parts {
                 let formatted = format::source(&part.source);
-                syntax::parse(&formatted)
-                    .map_err(|d| format!("formatter produced invalid syntax: {}", d.message))?;
+                types = syntax::parse_with_types(&formatted, types)
+                    .map_err(|d| format!("formatter produced invalid syntax: {}", d.message))?
+                    .types;
                 if formatted != part.source {
                     changed.push((part, formatted));
                 }

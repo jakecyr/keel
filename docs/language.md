@@ -47,8 +47,41 @@ Braces delimit blocks. Semicolons are optional except when a bare `return` needs
 | `Result<Text, Text>` | Owned tagged value: `Ok(Text)` or `Err(Text)`; both match payloads are borrowed |
 | `Unit` | No result; cannot be stored in locals or parameters |
 
-These are specific built-in types, not arbitrary generic instantiations. There
-are no user-defined records/unions, null, closures, or implicit type conversions.
+### User-defined types and functions
+
+Declare data types before use, including across files in manifest order.
+`struct Row { name: Text, score: Int }` creates a nominal type. Construct it
+with `Row("Ana", 42)`. `Row.score(row)` reads a scalar. `Row.name(row)` returns
+an owned copy. Use `Row.clone(row)` for a deep copy. A constructor consumes
+owned fields, so pass a local as `take name`. `enum Status { Ready, Bad(Text) }`
+has constructors `Status.Ready()` and `Status.Bad("reason")`. Match all variants,
+using `Ready => { ... }` and `Bad(reason) => { ... }`. Owned match payloads
+are borrowed. Named types use the same read, edit and take rules as lists.
+
+Generic functions infer each type parameter from arguments. Use
+`fn same<T>(a: read T, b: read T) -> Bool { return a == b }` or
+`fn identity<T>(x: take T) -> T { return x }`. Parameters of type T require
+read or take. Scalar callers pass values normally. An owned variable passed
+to a take parameter needs `take`. Type parameters support equality and
+transfer. Arithmetic and field access require concrete types.
+
+Within a result-returning function, `let n = text.parse_int(input)?` binds
+the success value or immediately returns the error through postconditions
+and cleanup. Use `?` only at the end of a let or var initializer. Both
+built-in results and enums declared as `enum Lookup { Ok(Row), Err(Text) }`
+support this form. The enclosing result must have the same error type.
+Tests must handle errors explicitly.
+
+Use uppercase type names and unique members. The member name `clone` is
+reserved. A declaration has 1–256 members with up to 32 nested data types.
+Variants have zero or one payload. Data members have concrete, non-Unit
+types. Recursive and generic data declarations are unavailable. Generic
+functions can use multiple type parameters. Each must occur in the inputs.
+`keel inspect --json` lists declarations in `types`. A `Named` index refers
+to that array and a `Generic` index refers to the function's `generics` array.
+
+### Locals
+
 
 `let` creates an immutable binding. `var` permits rebinding and explicit exclusive
 borrowing through `edit`. Shadowing is rejected. `result` is reserved for
@@ -158,7 +191,7 @@ Matches must contain exactly both variants of their scrutinee type. Missing,
 duplicate, foreign, or malformed arms are compile errors. Payload bindings are
 local to their arm; Err text is read-borrowed and must be cloned to escape.
 Owned scrutinees remain borrowed throughout matching. There are no wildcard
-patterns, guards, user-defined variants, match expressions, or propagation syntax.
+patterns, guards or match expressions.
 
 `text.parse_int` accepts an optional minus followed by ASCII decimal digits,
 including leading zeros and the full signed 64-bit range. Empty text, plus signs,

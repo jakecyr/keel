@@ -12,7 +12,34 @@ fn ctype(ty: Type) -> &'static str {
         Type::OptionInt => "KOption",
         Type::ResultIntText => "KResult",
         Type::ResultTextText => "KTextResult",
+        Type::Named(_) | Type::Generic(_) => "KField",
         Type::Unit => "void",
+    }
+}
+// Generic parameters and data members share the same representation.
+fn cell_type(ty: Type) -> Option<(&'static str, &'static str)> {
+    Some(match ty {
+        Type::Int => ("K_INT", "integer"),
+        Type::Bool => ("K_BOOL", "boolean"),
+        Type::Text => ("K_TEXT", "text"),
+        Type::ListInt => ("K_LIST", "list"),
+        Type::OptionInt => ("K_OPTION", "option"),
+        Type::ResultIntText => ("K_RESULT", "result"),
+        Type::ResultTextText => ("K_TEXT_RESULT", "text_result"),
+        Type::Named(_) | Type::Generic(_) => return None,
+        Type::Unit => unreachable!(),
+    })
+}
+fn pack(ty: Type, value: String) -> String {
+    match cell_type(ty) {
+        Some((tag, field)) => format!("(KField){{.kind={tag},.as.{field}={value}}}"),
+        None => value,
+    }
+}
+fn unpack(ty: Type, value: String) -> String {
+    match cell_type(ty) {
+        Some((_, field)) => format!("({value}).as.{field}"),
+        None => value,
     }
 }
 pub fn cstring(text: &str) -> String {
@@ -49,6 +76,7 @@ struct Emitter<'a> {
     next: usize,
     tests: bool,
     comparison: Option<String>,
+    result: Type,
 }
 impl<'a> Emitter<'a> {
     fn new(program: &'a Program, analysis: &'a Analysis, tests: bool) -> Self {
@@ -63,6 +91,7 @@ impl<'a> Emitter<'a> {
             next: 0,
             tests,
             comparison: None,
+            result: Type::Unit,
         }
     }
     fn line(&mut self, s: impl AsRef<str>) {
@@ -163,29 +192,39 @@ impl<'a> Emitter<'a> {
                 }
                 let b = self.expr(right);
                 if observe && matches!(op.as_str(), "==" | "!=" | "<" | ">" | "<=" | ">=") {
-                    let (kind, field) = match a.ty {
-                        Type::Int => (0, ""),
-                        Type::Bool => (1, ""),
-                        Type::Text => (2, ".len"),
-                        Type::ListInt => (3, ".len"),
-                        Type::OptionInt => (4, ".some"),
-                        Type::ResultIntText | Type::ResultTextText => (5, ".ok"),
-                        Type::Unit => unreachable!(),
-                    };
-                    self.comparison = Some(format!(
-                        r#""{op}",{kind},{}{field},{}{field}"#,
-                        a.name, b.name
-                    ));
+                    if cell_type(a.ty).is_none() {
+                        self.comparison = Some(format!(
+                            r#""{op}",k_field_format({}),k_field_summary({}),k_field_summary({})"#,
+                            a.name, a.name, b.name
+                        ));
+                    } else {
+                        let (kind, field) = match a.ty {
+                            Type::Int => (0, ""),
+                            Type::Bool => (1, ""),
+                            Type::Text => (2, ".len"),
+                            Type::ListInt => (3, ".len"),
+                            Type::OptionInt => (4, ".some"),
+                            Type::ResultIntText | Type::ResultTextText => (5, ".ok"),
+                            _ => unreachable!(),
+                        };
+                        self.comparison = Some(format!(
+                            r#""{op}",{kind},{}{field},{}{field}"#,
+                            a.name, b.name
+                        ));
+                    }
                 }
                 if matches!(
                     a.ty,
-                    Type::Text
+                    Type::Named(_)
+                        | Type::Generic(_)
+                        | Type::Text
                         | Type::ListInt
                         | Type::OptionInt
                         | Type::ResultIntText
                         | Type::ResultTextText
                 ) {
                     let equal = match a.ty {
+                        Type::Generic(_) | Type::Named(_) => "k_field_equal",
                         Type::Text => "k_equal",
                         Type::ListInt => "k_list_equal",
                         Type::OptionInt => "k_option_equal",
@@ -276,6 +315,9 @@ impl<'a> Emitter<'a> {
                 self.assign_temp(Type::Unit, format!("k_serve({}, f_{handler})", port.name))
             }
             ExprKind::Call(name, args) => {
+                if let Some(op) = self.program.data_op(name) {
+                    return self.data_expr(op, args);
+                }
                 let (params, result, target) = if let Some(b) = builtin(name) {
                     let target = match name.as_str() {
                         "result.text_ok" => "k_text_ok",
@@ -368,8 +410,13 @@ impl<'a> Emitter<'a> {
                     )
                 };
                 let mut values = Vec::new();
-                for (arg, (_, mode)) in args.iter().zip(params) {
+                let mut inferred = BTreeMap::new();
+                for (arg, (ty, mode)) in args.iter().zip(&params) {
+                    let mode = *mode;
                     let v = self.expr(arg);
+                    if let Type::Generic(id) = ty {
+                        inferred.insert(*id, v.ty);
+                    }
                     // Materialize transfers before evaluating the next argument: C argument order is unspecified.
                     if mode == Mode::Take {
                         let passed = self.slot(v.ty, true);
@@ -381,13 +428,19 @@ impl<'a> Emitter<'a> {
                 }
                 let mut arguments = values
                     .iter()
-                    .map(|(v, t)| {
-                        if *t == Mode::Take {
+                    .zip(params)
+                    .map(|((v, t), (ty, _))| {
+                        let value = if *t == Mode::Take {
                             Self::transfer(v)
                         } else if *t == Mode::Edit {
                             format!("&{}", v.name)
                         } else {
                             v.name.clone()
+                        };
+                        if matches!(ty, Type::Generic(_)) {
+                            pack(v.ty, value)
+                        } else {
+                            value
                         }
                     })
                     .collect::<Vec<_>>()
@@ -400,9 +453,81 @@ impl<'a> Emitter<'a> {
                     }
                     write!(arguments, "{}", e.at).unwrap();
                 }
-                self.assign_temp(result, format!("{target}({arguments})"))
+                let call = format!("{target}({arguments})");
+                if let Type::Generic(id) = result {
+                    let ty = inferred[&id];
+                    self.assign_temp(ty, unpack(ty, call))
+                } else {
+                    self.assign_temp(result, call)
+                }
             }
         }
+    }
+    fn data_expr(&mut self, op: DataOp, args: &[Expr]) -> Value {
+        match op {
+            DataOp::Construct(id, tag, _) => {
+                let out =
+                    self.assign_temp(Type::Named(id), format!("k_data({tag},{})", args.len()));
+                for (i, arg) in args.iter().enumerate() {
+                    let v = self.expr(arg);
+                    self.line(format!(
+                        "{}.as.data->fields[{i}] = {};",
+                        out.name,
+                        pack(v.ty, Self::transfer(&v))
+                    ));
+                }
+                out
+            }
+            DataOp::Field(_, index, ty) => {
+                let data = self.expr(&args[0]);
+                let cell = format!("{}.as.data->fields[{index}]", data.name);
+                let copy = if ty.owned() {
+                    format!("k_field_clone({cell})")
+                } else {
+                    cell
+                };
+                self.assign_temp(ty, unpack(ty, copy))
+            }
+            DataOp::Clone(id) => {
+                let value = self.expr(&args[0]);
+                self.assign_temp(Type::Named(id), format!("k_field_clone({})", value.name))
+            }
+        }
+    }
+    // Move the selected payload out of an owned result. Both paths still
+    // pass through the ordinary postcondition and cleanup epilogue.
+    fn propagate(&mut self, v: Value) -> Value {
+        let (ok, err) = self.program.result_parts(v.ty).unwrap();
+        let (failed, error, success) = if matches!(v.ty, Type::Named(_)) {
+            let cell = format!("k_field_move(&{}.as.data->fields[0])", v.name);
+            (
+                format!("{}.as.data->tag == 1", v.name),
+                unpack(err, cell.clone()),
+                unpack(ok, cell),
+            )
+        } else {
+            (
+                format!("!{}.ok", v.name),
+                format!("k_move(&{}.error)", v.name),
+                if ok.owned() {
+                    format!("k_move(&{}.value)", v.name)
+                } else {
+                    format!("{}.value", v.name)
+                },
+            )
+        };
+        self.line(format!("if ({failed}) {{"));
+        match self.result {
+            Type::Named(_) => self.line(format!(
+                "k_result=k_data(1,1); k_result.as.data->fields[0]={};",
+                pack(err, error)
+            )),
+            Type::ResultIntText => self.line(format!("k_result=k_err({error});")),
+            Type::ResultTextText => self.line(format!("k_result=k_text_err({error});")),
+            _ => unreachable!(),
+        }
+        self.line("goto k_cleanup; }");
+        self.assign_temp(ok, success)
     }
     fn assertion(&mut self, e: &Expr, kind: &str) {
         let begin = self.temporary.len();
@@ -423,8 +548,14 @@ impl<'a> Emitter<'a> {
         for stmt in body {
             let begin = self.temporary.len();
             match &stmt.kind {
-                StmtKind::Bind { name, value, .. } => {
+                StmtKind::Bind {
+                    name,
+                    value,
+                    propagate,
+                    ..
+                } => {
                     let v = self.expr(value);
+                    let v = if *propagate { self.propagate(v) } else { v };
                     let local = self.slot(v.ty, false);
                     self.line(format!("{} = {};", local.name, Self::transfer(&v)));
                     if local.ty.owned() {
@@ -493,6 +624,35 @@ impl<'a> Emitter<'a> {
                 StmtKind::Match(value, arms) => {
                     let v = self.expr(value);
                     for (i, arm) in arms.iter().enumerate() {
+                        if let Type::Named(id) = v.ty {
+                            let (tag, (_, ty)) = self.program.types[id]
+                                .members
+                                .iter()
+                                .enumerate()
+                                .find(|(_, m)| m.0 == arm.variant)
+                                .unwrap();
+                            self.line(format!(
+                                "{}if ({}.as.data->tag == {tag}) {{",
+                                if i == 0 { "" } else { "else " },
+                                v.name
+                            ));
+                            if let Some(binding) = &arm.binding {
+                                self.env.insert(
+                                    binding.clone(),
+                                    Value {
+                                        ty: *ty,
+                                        owned: false,
+                                        name: unpack(*ty, format!("{}.as.data->fields[0]", v.name)),
+                                    },
+                                );
+                            }
+                            self.block(&arm.body);
+                            if let Some(binding) = &arm.binding {
+                                self.env.remove(binding);
+                            }
+                            self.line("}");
+                            continue;
+                        }
                         let positive = matches!(arm.variant.as_str(), "Some" | "Ok");
                         let field = if v.ty == Type::OptionInt {
                             "some"
@@ -603,6 +763,9 @@ fn signature(f: &Function) -> String {
 }
 pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
     let mut out = include_str!("runtime.c").to_string();
+    if !program.types.is_empty() || program.functions.iter().any(|f| !f.generics.is_empty()) {
+        out.push_str(include_str!("data.c"));
+    }
     out.push_str(include_str!("stdlib.c"));
     let simulated_clock = tests
         && program
@@ -631,6 +794,7 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
     }
     for f in &program.functions {
         let mut e = Emitter::new(program, analysis, tests);
+        e.result = f.result;
         for (i, p) in f.params.iter().enumerate() {
             let name = if p.mode == Mode::Edit {
                 format!("(*p{i})")

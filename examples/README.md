@@ -6,6 +6,7 @@ Start with the README in each directory for build commands and scoped permission
 | Example | What it demonstrates |
 | --- | --- |
 | [Offline retries](offline.keel) | Test a cache refresh under a timeout, a denied write and a missing environment variable. |
+| [Typed errors](data.keel) | Use structs, enums, generic functions and error propagation across result types. |
 | [Gradebook](gradebook/README.md) | Validate scores, compute an integer average, and count passing grades. |
 | [Inventory](inventory/README.md) | Update stock through exclusive borrows and reject invalid transactions. |
 | [Catalog API](catalog_api/README.md) | Request headers/query validation, bounded JSON arrays, checked integer discounts, and JSON replacement. |

@@ -27,6 +27,8 @@ impl FixtureCommand for Command {
     }
 }
 
+#[path = "data_tests.rs"]
+mod data_tests;
 #[path = "feature_tests.rs"]
 mod feature_tests;
 #[path = "http_app_tests.rs"]

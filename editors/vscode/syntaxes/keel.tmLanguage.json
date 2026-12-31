@@ -53,7 +53,7 @@
       "patterns": [
         {
           "name": "support.function.keel",
-          "match": "\\b(?:text\\s*\\.\\s*(?:clone|concat|len|from_int|parse_int)|list\\s*\\.\\s*(?:new|clone|len|get|at|contains|push|set)|option\\s*\\.\\s*(?:some|none)|result\\s*\\.\\s*(?:ok|err)|io\\s*\\.\\s*println|http\\s*\\.\\s*(?:response|status|body|serve)|gen\\s*\\.\\s*int|clock\\s*\\.\\s*millis|test\\s*\\.\\s*advance_clock|hole)\\b"
+          "match": "\\b(?:text\\s*\\.\\s*(?:clone|concat|len|from_int|parse_int)|list\\s*\\.\\s*(?:new|clone|len|get|at|contains|push|set)|option\\s*\\.\\s*(?:some|none)|result\\s*\\.\\s*(?:ok|err)|io\\s*\\.\\s*println|http\\s*\\.\\s*(?:response|status|body|serve)|gen\\s*\\.\\s*int|clock\\s*\\.\\s*millis|test\\s*\\.\\s*(?:advance_clock|set_env|reply|post_reply|file|deny_write|stdout)|hole)\\b"
         },
         {
           "name": "support.constant.effect.keel",
@@ -64,7 +64,7 @@
     "keywords": {
       "patterns": [
         { "name": "storage.modifier.keel", "match": "\\b(?:pub|read|edit|take)\\b" },
-        { "name": "storage.type.keel", "match": "\\b(?:let|var)\\b" },
+        { "name": "storage.type.keel", "match": "\\b(?:let|var|struct|enum)\\b" },
         { "name": "keyword.control.keel", "match": "\\b(?:if|else|while|for|in|return|match|assert)\\b" },
         { "name": "keyword.other.keel", "match": "\\b(?:test|property|with|effects|requires|ensures)\\b" },
         { "name": "variable.language.keel", "match": "\\bresult\\b" }
