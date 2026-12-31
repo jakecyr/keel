@@ -1,6 +1,6 @@
 # Server/data validation record
 
-Review baseline: `73f7ba0` (Keel 0.1.0). Local environment on 2026-10-03:
+Review baseline: `6aab0af7b1` (Keel 0.1.0). Local environment on 2026-10-03:
 macOS ARM64, Darwin 27.2.0; rustc/cargo 1.98.1; Apple clang 21.0.0.
 These results cover this patch in the working tree, which also contained ongoing
 user-owned game/site edits. Those unrelated edits are excluded from this patch.
@@ -17,7 +17,7 @@ Remote Linux/Intel results for this patch are not established by local execution
 | `python3 -m unittest discover -s examples/evolving_arena -p 'test_*.py' -v` | Passed: 6 offline tests |
 | `python3 -m unittest discover -s examples/jev_pong -p 'test_*.py' -v` | Passed: 8 offline tests |
 | `cargo run --locked -- test examples/catalog_api --engine both` | TESTED, no native/reference mismatches |
-| `python3 benchmarks/json_lookup.py --baseline 73f7ba0 --output NEW.json` | Completed 7 samples per variant; independent lookup assertions passed |
+| `python3 benchmarks/json_lookup.py --baseline 6aab0af7b1 --output NEW.json` | Completed 7 samples per variant; independent lookup assertions passed |
 
 The public CLI example test checks and builds four standalone programs, six
 application projects and four worker manifests. It runs both-engine tests for

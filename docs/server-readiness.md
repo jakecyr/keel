@@ -1,6 +1,6 @@
 # Server use cases, design review, and release evidence
 
-This review covers Keel 0.1.0 at `73f7ba0` plus the server/data changes accompanying
+This review covers Keel 0.1.0 at `6aab0af7b1` plus the server/data changes accompanying
 this document. Keel remains experimental. This is a repository review and local
 validation, not an independent security audit or production certification.
 
@@ -98,7 +98,7 @@ every key. It now allocates only the encoded string extent. Internal selection
 borrows a validated source span so integer/string decoding and replacement avoid
 an unnecessary selected-fragment copy. Public returned values still own their data.
 
-Run `python3 benchmarks/json_lookup.py --baseline 73f7ba0 --output NEW.json`.
+Run `python3 benchmarks/json_lookup.py --baseline 6aab0af7b1 --output NEW.json`.
 The checked-in [raw results](../benchmarks/results/json-lookup-2026-10-03.json)
 record OS/compiler, source hashes, flags, command outcomes, seeded order, and all
 seven samples per version. For a 2,000-field object, 100 lookups per sample:

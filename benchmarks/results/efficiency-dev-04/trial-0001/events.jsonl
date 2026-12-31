@@ -1,4 +1,4 @@
-{"type":"thread.started","thread_id":"01a0fff4-b999-7022-b297-12c5e37d1b6f"}
+{"type":"thread.started","thread_id":"[session---------------------------]"}
 {"type":"turn.started"}
 {"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll clone the input, append its original length to the copy, and validate the change through the required workflow.\n"}}
 {"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc './keel agent spec collections'","aggregated_output":"","exit_code":null,"status":"in_progress"}}

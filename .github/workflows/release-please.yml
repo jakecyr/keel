@@ -2,23 +2,72 @@ name: Prepare release
 on:
   push:
     branches: [master]
+  pull_request:
+    paths:
+      - '.github/workflows/release-please.yml'
+      - 'release-please-config.json'
+      - '.release-please-manifest.json'
   workflow_dispatch:
+    inputs:
+      require_write:
+        description: Fail if the release credential cannot open a release PR
+        type: boolean
+        default: false
 permissions:
-  contents: write
-  issues: write
-  pull-requests: write
+  contents: read
+  pull-requests: read
+  issues: read
 concurrency:
-  group: release-please
+  group: release-please-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  release-please:
+  prepare:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - name: Require release automation credential
+      - name: Check release access on master
+        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+        id: access
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        shell: bash
         run: |
-          test -n "$RELEASE_TOKEN" || { echo 'Configure RELEASE_PLEASE_TOKEN as documented in docs/releases.md'; exit 1; }
-      - uses: googleapis/release-please-action@v5
+          set -euo pipefail
+          if [[ -z "$RELEASE_TOKEN" ]]; then
+            echo "::warning::No release credential. Preparing a read-only proposal."
+            exit 0
+          fi
+          status=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' \
+            --header "Authorization: Bearer $RELEASE_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY")
+          case "$status" in
+            200) echo "write=true" >> "$GITHUB_OUTPUT" ;;
+            401) echo "::warning::GitHub rejected the release credential. Preparing a read-only proposal." ;;
+            *) echo "Unexpected release credential check response $status" >&2; exit 1 ;;
+          esac
+      - name: Prepare a reviewable release proposal
+        if: steps.access.outputs.write != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm exec --yes --ignore-scripts --package=release-please@17.13.1 -- \
+            release-please release-pr --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --target-branch master --token "$GH_TOKEN" --dry-run | tee release-plan.txt
+          grep -Eq '^Would open [0-9]+ pull requests' release-plan.txt
+          echo "Read-only Release Please proposal attached. No PR, tag or release was created." >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the proposed changes
+        if: steps.access.outputs.write != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-plan
+          path: release-plan.txt
+          if-no-files-found: error
+      - name: Require release write access when requested
+        if: inputs.require_write && steps.access.outputs.write != 'true'
+        run: echo 'Configure RELEASE_PLEASE_TOKEN as documented in docs/releases.md' >&2; exit 1
+      - name: Prepare the release pull request or approved draft
+        if: steps.access.outputs.write == 'true'
+        uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}

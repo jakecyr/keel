@@ -1,0 +1,26 @@
+package stats {
+    pub fn min(xs: read List<Int>) -> Option<Int> {
+        if list.len(xs) == 0 { return option.none() }
+        var best = list.at(xs, 0)
+        for x in xs {
+            if x < best { best = x }
+        }
+        return option.some(best)
+    }
+
+    pub fn max(xs: read List<Int>) -> Option<Int> {
+        if list.len(xs) == 0 { return option.none() }
+        var best = list.at(xs, 0)
+        for x in xs {
+            if x > best { best = x }
+        }
+        return option.some(best)
+    }
+
+    pub fn lower_median(xs: read List<Int>) -> Option<Int> {
+        if list.len(xs) == 0 { return option.none() }
+        var items = list.clone(xs)
+        list.sort(edit items)
+        return list.get(items, (list.len(items) - 1) / 2)
+    }
+}

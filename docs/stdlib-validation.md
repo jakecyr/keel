@@ -1,7 +1,7 @@
 # Standard-library development evidence
 
 Development validation on macOS ARM64, October 2026; Keel 0.1.0 development
-changes based on `203350f`. This is sampled local evidence, not a release,
+changes based on `b22d2f6ae6`. This is sampled local evidence, not a release,
 production security audit, or agent-efficiency benchmark.
 
 - `cargo fmt --check`: passed.

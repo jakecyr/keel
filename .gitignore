@@ -6,3 +6,18 @@ __pycache__/
 *.pyc
 /artifacts/game-captures/
 .DS_Store
+
+# Keep nested application builds, runtime configuration and signing material local.
+**/build/
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pfx
+*.key
+*.pem
+*.mobileprovision
+*.jks
+*.keystore
+*.dSYM/

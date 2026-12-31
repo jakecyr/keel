@@ -1,0 +1,6 @@
+{
+  "schema": 1,
+  "name": "packages",
+  "entry": "main.keel",
+  "dependencies": { "scores": "vendor/scores.keel" }
+}
