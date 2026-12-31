@@ -16,8 +16,19 @@ use std::{
     time::{Duration, Instant},
 };
 
+// The byte-array type in sha2 0.11 no longer implements LowerHex.
+// Preserve the two lowercase digits per byte used by locks and cache keys.
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        write!(output, "{byte:02x}").unwrap();
+    }
+    output
+}
+
 pub fn digest(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex(&Sha256::digest(bytes))
 }
 fn error(e: std::io::Error) -> String {
     e.to_string()
@@ -203,8 +214,8 @@ pub fn compile(
     for (i, (role, body)) in groups.enumerate() {
         let text = format!("#define {role} 1\n#include \"shared.h\"\n{body}");
         let key = format!(
-            "object-{:x}",
-            context.clone().chain_update(&text).finalize()
+            "object-{}",
+            hex(&context.clone().chain_update(&text).finalize())
         );
         if let Some(hash) = &mut worker {
             hash.update(&key);
@@ -226,7 +237,7 @@ pub fn compile(
         link.arg(&object);
     }
     let linking = Instant::now();
-    let worker_key = worker.map(|h| format!("worker-{:x}", h.finalize()));
+    let worker_key = worker.map(|h| format!("worker-{}", hex(&h.finalize())));
     let hit = worker_key
         .as_ref()
         .filter(|_| compiled == 0)
@@ -280,7 +291,7 @@ fn closure_key(
             stack.extend(calls.iter().cloned());
         }
     }
-    Some(format!("pass-{:x}", key.finalize()))
+    Some(format!("pass-{}", hex(&key.finalize())))
 }
 fn valid(record: &Value, name: &str, both: bool) -> bool {
     let passed = |t: &Value| {
@@ -399,4 +410,9 @@ pub fn tests(
     report["cache"] = json!({"executed":count,"reused":results.len()-count,"stored":stored,"fresh_validation":count==results.len(),"revision":revision(source)});
     report["tests"] = json!(results);
     Ok(report)
+}
+
+#[test]
+fn lock_encoding_preserves_zeroes_and_lowercase() {
+    assert_eq!(hex(&[0, 1, 15, 16, 170, 255]), "00010f10aaff");
 }
