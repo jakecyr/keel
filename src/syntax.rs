@@ -50,6 +50,7 @@ impl Type {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Mode {
+    Worker,
     Value,
     Read,
     Take,

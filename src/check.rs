@@ -12,6 +12,18 @@ pub fn builtin(name: &str) -> Option<Signature> {
     use Mode::*;
     use Type::*;
     let (params, result, effects) = match name {
+        "task.scope" => (
+            vec![
+                (ListInt, Read),
+                (Unit, Worker),
+                (Int, Value),
+                (Int, Value),
+                (Int, Value),
+                (ListInt, Edit),
+            ],
+            ResultIntText,
+            vec![],
+        ),
         "result.text_ok" | "result.text_err" => (vec![(Text, Take)], ResultTextText, vec![]),
         "json.parse" => (vec![(Text, Read)], ResultTextText, vec![]),
         "json.get" | "json.text" | "dotenv.get" | "http.query" | "http.header" => {
@@ -649,6 +661,11 @@ impl Checker<'_> {
                     .entry(self.function.clone())
                     .or_default()
                     .insert(handler.clone());
+                self.analysis
+                    .calls
+                    .entry(self.function.clone())
+                    .or_default()
+                    .insert(name.clone());
                 Type::ListInt
             }
             Call(name, args) if name == "http.serve_app" || name == "http.serve_api" => {
@@ -764,7 +781,37 @@ impl Checker<'_> {
                 let saved_edits = self.edits.clone();
                 let mut inferred = BTreeMap::new();
                 for (arg, (ty, mode)) in args.iter().zip(&sig.params) {
-                    if *mode == Mode::Edit {
+                    if *mode == Mode::Worker {
+                        let Var(worker) = &arg.kind else {
+                            return self.err(
+                                arg.at,
+                                "handler",
+                                "task.scope requires a named worker",
+                            );
+                        };
+                        let valid = self.signatures.get(worker).is_some_and(|sig| {
+                            let Type::Named(id) = sig.result else {
+                                return false;
+                            };
+                            let action = &self.program.types[id];
+                            sig.params == vec![(Type::Int, Mode::Value); 2]
+                                && sig.effects.is_empty()
+                                && action.tagged
+                                && action.members.iter().map(|(n, t)| (n.as_str(), *t)).eq([
+                                    ("Yield", Type::Int),
+                                    ("Done", Type::Int),
+                                    ("Cancel", Type::Text),
+                                ])
+                        });
+                        if !valid {
+                            return self.err(arg.at,"handler","task worker must be pure fn(Int, Int) returning an enum with Yield(Int), Done(Int), Cancel(Text) in order");
+                        }
+                        self.analysis
+                            .calls
+                            .entry(self.function.clone())
+                            .or_default()
+                            .insert(worker.clone());
+                    } else if *mode == Mode::Edit {
                         let Edit(name) = &arg.kind else {
                             return self.err(
                                 arg.at,

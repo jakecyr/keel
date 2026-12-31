@@ -34,6 +34,19 @@ Every parameter has an explicit type. A missing return annotation means `Unit`. 
 
 Braces delimit blocks. Semicolons are optional except when a bare `return` needs disambiguation before another token; prefer `return;` for Unit. Newlines are whitespace, not statement terminators. `else` requires braces; use a nested `if` for an else-if chain. Shadowing is rejected in v0 to keep bindings unambiguous.
 
+Use `task.scope(input, step, width, budget, seed, edit output)` for bounded
+work that can yield or cancel. Pass two different integer lists. Declare
+`enum Step { Yield(Int), Done(Int), Cancel(Text) }` and a pure worker
+`fn step(id: Int, state: Int) -> Step`. The initial state comes from
+`input[id]`. Yield requeues the next state. Done provides the final value.
+Cancel returns its error to the caller after the current group joins.
+
+On success the call returns `result.ok(steps)` and replaces output in input
+order. On error output stays unchanged. Width is 1–4, budget is 0–100000
+worker calls, and input holds at most 4096 tasks. Seed sets the initial
+shuffle. The native executable runs concurrent workers. Both test engines
+use deterministic scheduling. A step must return to observe cancellation.
+
 ## Types and expressions
 
 | Type | Meaning |

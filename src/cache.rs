@@ -234,7 +234,7 @@ fn closure_key(
     key.update(digest(&source.as_bytes()[test.at..test.end]));
     while let Some(name) = stack.pop() {
         // These operations depend on external library versions or OS threads.
-        if matches!(name.as_str(), "xml.text" | "parallel.map") {
+        if matches!(name.as_str(), "xml.text" | "parallel.map" | "task.scope") {
             return None;
         }
         if !seen.insert(name.clone()) {

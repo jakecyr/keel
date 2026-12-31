@@ -286,6 +286,23 @@ impl<'a> Emitter<'a> {
                 let bit = self.targets.iter().position(|s| s == label).unwrap();
                 self.assign_temp(Type::Unit, format!("k_reached |= UINT64_C(1) << {bit}"))
             }
+            ExprKind::Call(name, args) if name == "task.scope" => {
+                let input = self.expr(&args[0]);
+                let ExprKind::Var(worker) = &args[1].kind else {
+                    unreachable!()
+                };
+                let width = self.expr(&args[2]);
+                let fuel = self.expr(&args[3]);
+                let seed = self.expr(&args[4]);
+                let output = self.expr(&args[5]);
+                self.assign_temp(
+                    Type::ResultIntText,
+                    format!(
+                        "k_task_scope({},f_{worker},{},{},{},&{},{})",
+                        input.name, width.name, fuel.name, seed.name, output.name, self.tests
+                    ),
+                )
+            }
             ExprKind::Call(name, args) if name == "parallel.map" => {
                 let values = self.expr(&args[0]);
                 let ExprKind::Var(handler) = &args[1].kind else {
@@ -817,6 +834,9 @@ pub fn modules(program: &Program, analysis: &Analysis, tests: bool) -> Modules {
         out.push_str(include_str!("data.c"));
     }
     out.push_str(include_str!("stdlib.c"));
+    if uses_builtin(analysis, "task.scope") {
+        out.push_str(include_str!("tasks.c"));
+    }
     let simulated_clock = tests
         && program
             .tests

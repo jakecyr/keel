@@ -531,6 +531,78 @@ impl Evaluator<'_> {
         }
         self.builtin_call(name, args, env, at)
     }
+    fn scope(&mut self, args: &[Expr], env: &mut Env, at: usize) -> EResult<Val> {
+        let Val::List(mut states) = self.expr(&args[0], env)? else {
+            unreachable!()
+        };
+        let ExprKind::Var(worker) = &args[1].kind else {
+            unreachable!()
+        };
+        let width = self.expr(&args[2], env)?.integer()?;
+        let fuel = self.expr(&args[3], env)?.integer()?;
+        let mut seed = self.expr(&args[4], env)?.integer()? as u64;
+        if seed == 0 {
+            seed = 1;
+        }
+        let ExprKind::Edit(out) = &args[5].kind else {
+            unreachable!()
+        };
+        if !(1..=4).contains(&width) || !(0..=100000).contains(&fuel) || states.len() > 4096 {
+            return Ok(Val::Result(Err("invalid task limits".into())));
+        }
+        let mut queue = (0..states.len()).collect::<std::collections::VecDeque<_>>();
+        for i in (2..=states.len()).rev() {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            queue.swap(i - 1, (seed % i as u64) as usize);
+        }
+        let mut steps = 0;
+        while !queue.is_empty() {
+            if steps == fuel {
+                self.event(at, "scope", "budget exhausted");
+                return Ok(Val::Result(Err("task step budget exhausted".into())));
+            }
+            let count = queue.len().min(width.min(fuel - steps) as usize);
+            let mut cancel = None;
+            for _ in 0..count {
+                let id = queue.pop_front().unwrap();
+                let params = [id as i64, states[id]].map(|n| Expr {
+                    kind: ExprKind::Int(n),
+                    at,
+                });
+                let Val::Data(_, tag, mut values) = self.call(worker, &params, env, at)? else {
+                    unreachable!()
+                };
+                if self.trace.is_some() {
+                    self.event(
+                        at,
+                        "task",
+                        &format!("{id} {}", ["Yield", "Done", "Cancel"][tag]),
+                    );
+                }
+                let value = values.pop().unwrap();
+                match tag {
+                    0 => {
+                        states[id] = value.integer()?;
+                        queue.push_back(id);
+                    }
+                    1 => states[id] = value.integer()?,
+                    _ => {
+                        if cancel.is_none() {
+                            cancel = Some(value.text()?.to_owned());
+                        }
+                    }
+                }
+            }
+            steps += count as i64;
+            if let Some(error) = cancel {
+                return Ok(Val::Result(Err(error)));
+            }
+        }
+        *Self::binding(env, out, at)?.borrow_mut() = Val::List(states);
+        Ok(Val::Result(Ok(steps)))
+    }
     fn builtin_call(
         &mut self,
         name: &str,
@@ -571,6 +643,9 @@ impl Evaluator<'_> {
                 }
                 DataOp::Clone(_) => self.expr(&args[0], env),
             };
+        }
+        if name == "task.scope" {
+            return self.scope(args, env, at);
         }
         if name == "parallel.map" {
             let input = self.expr(&args[0], env)?;

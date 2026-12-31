@@ -940,6 +940,14 @@ fn execute() -> Result<i32> {
         let signature = check::builtin(name)
             .ok_or("unknown builtin; use keel agent spec stdlib or keel agent spec language")?;
         let mut api = json!({"name":name,"parameters":signature.params,"result":signature.result,"effects":signature.effects,"trusted_host_adapter":true});
+        if name == "task.scope" {
+            api["parameters"][1] = json!([
+                "pure fn(Int, Int) -> enum { Yield(Int), Done(Int), Cancel(Text) }",
+                "Worker"
+            ]);
+            api["arguments"] = json!(["input", "worker", "width", "steps", "seed", "output"]);
+            api["max_workers"] = json!(4);
+        }
         if name.starts_with("test.") {
             api["test_only"] = json!(true);
             let fixture = signature.effects[0].trim_start_matches("test.");

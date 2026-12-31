@@ -121,7 +121,7 @@ failure terminates with a structured diagnostic. Bounds diagnostics identify
 the failing call's source offset.
 
 The implemented subset does not yet include generic lists, recursive records,
-general structured tasks/channels or distributed simulation.
+detached tasks, channels or distributed simulation.
 
 Properties can combine generators, as in
 `property "size" (xs in gen.list(min: -2, max: 2, length: 8), flag in gen.bool()) { assert list.len(xs) <= 8 }`.

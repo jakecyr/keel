@@ -105,7 +105,7 @@ pub fn execute(args: &[String]) -> Result<Value> {
     ];
     inspect_args.extend_from_slice(args.get(first..).unwrap_or(&[]));
     crate::cli::validate(&inspect_args)?;
-    let mut context = json!({"schema":1,"version":env!("CARGO_PKG_VERSION"),"language_reference":GUIDE,"commands":commands()["commands"],"project":null,"incomplete":false,"unsupported":["recursive or generic data declarations and trait bounds","async, general structured tasks and channels","Cranelift","host capability objects and distributed simulation","formal proof and production certification"]});
+    let mut context = json!({"schema":1,"version":env!("CARGO_PKG_VERSION"),"language_reference":GUIDE,"commands":commands()["commands"],"project":null,"incomplete":false,"unsupported":["recursive or generic data declarations and trait bounds","async functions, detached tasks and channels","Cranelift","host capability objects and distributed simulation","formal proof and production certification"]});
     if let Some(path) = path {
         let project = match crate::project::Project::load(Path::new(path)) {
             Ok(project) => project,

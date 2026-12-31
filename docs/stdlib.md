@@ -304,3 +304,39 @@ exchange fails without printing its contents. See [offline.keel](../examples/off
 Limits per case include 128 file keys, 128 variable names, 128 queued replies
 in total, 1 MiB per field, 4 MiB of cumulative fixture copies and 1 MiB of output.
 Exceeding a fixture resource budget gives UNKNOWN.
+
+## Scoped, resumable tasks
+
+Use `task.scope(input, step, width, budget, seed, edit output)` for bounded
+work that can yield or cancel. Pass two different integer lists. Declare
+`enum Step { Yield(Int), Done(Int), Cancel(Text) }` and a pure worker
+`fn step(id: Int, state: Int) -> Step`. The initial state comes from
+`input[id]`. Yield requeues the next state. Done provides the final value.
+Cancel returns its error to the caller after the current group joins.
+
+On success the call returns `result.ok(steps)` and replaces output in input
+order. On error output stays unchanged. Width is 1–4, budget is 0–100000
+worker calls, and input holds at most 4096 tasks. Seed sets the initial
+shuffle. The native executable runs concurrent workers. Both test engines
+use deterministic scheduling. A step must return to observe cancellation.
+
+The declared action enum can have any name with the three variants in the
+order shown. Workers may allocate and use local mutation. Their only inputs
+are the original zero-based index and current state. The output argument
+requires an exclusive edit borrow. Effects and aliased input/output fail
+static checking.
+
+A seeded Fisher-Yates shuffle uses xorshift64 with seed zero mapped to one.
+Each round removes up to width tasks from the queue, bounded by remaining
+steps. After the round, yielded tasks go to the back in dispatch order.
+The first cancellation in that order wins, even when another worker finishes
+earlier. Invalid limits return `Err("invalid task limits")`. Pending work
+with no remaining budget returns `Err("task step budget exhausted")`.
+The step budget is logical time. It cannot interrupt a nonreturning step.
+The external test timeout still applies. A trap terminates the native process.
+
+Application builds use joined pthreads and avoid nested thread creation.
+Test workers simulate each round serially in the same dispatch order.
+Use `--trace` on one test for task IDs and actions. Run [tasks.keel](../examples/tasks.keel)
+as an executable to exercise native threads. No task or borrowed reference
+can outlive the scope.
