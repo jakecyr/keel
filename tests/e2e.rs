@@ -1289,3 +1289,97 @@ fn profile_counts_instrumented_calls_without_changing_results() {
     assert!(profile["profile"]["allocation_requests"].as_u64().unwrap() > 0);
     assert!(profile["profile"]["requested_bytes"].as_u64().unwrap() >= 40);
 }
+
+#[test]
+fn locked_packages_are_local_namespaced_and_transitively_checked() {
+    let w = Workspace::new();
+    fs::create_dir(w.path("vendor")).unwrap();
+    let manifest = include_str!("../examples/packages/keel.json");
+    let library = include_str!("../examples/packages/vendor/scores.keel");
+    let app = include_str!("../examples/packages/main.keel");
+    w.write("keel.json", manifest);
+    w.write("main.keel", app);
+    w.write("vendor/scores.keel", library);
+    let no_lock = w.json(&["test", ".", "--json"], false);
+    assert!(
+        no_lock["message"]
+            .as_str()
+            .unwrap()
+            .contains("package_lock_mismatch")
+    );
+    let locked = w.json(&["lock", "--json"], true);
+    assert_eq!(locked["status"], "LOCKED");
+    assert_eq!(
+        fs::read_to_string(w.path("keel.lock")).unwrap(),
+        include_str!("../examples/packages/keel.lock")
+    );
+    let args = [
+        "test",
+        ".",
+        "--engine",
+        "both",
+        "--affected-by",
+        "scores.floor",
+        "--json",
+    ];
+    let good = w.json(&args, true);
+    assert_eq!(good["selection"]["selected"], 1);
+    assert_eq!(good["differential"]["status"], "TESTED");
+    let inspect = w.json(
+        &["inspect", ".", "--symbol", "scores.clamp", "--json"],
+        true,
+    );
+    assert_eq!(
+        inspect["functions"][0]["dependencies"][0]["name"],
+        "scores.floor"
+    );
+    let request = json!({"target":"fn:scores.clamp","operation":"replace_body","source":"{return 1}","base_revision":good["revision"]});
+    w.write("request.json", &request.to_string());
+    let protected = w.json(&["edit", ".", "--request", "request.json", "--json"], false);
+    assert!(
+        protected.to_string().contains("package_protected"),
+        "{protected}"
+    );
+    w.write(
+        "vendor/scores.keel",
+        &library.replace("return 100", "return 101"),
+    );
+    w.json(&["check", "--json"], false);
+    w.json(&["lock", "--json"], true);
+    let fail = w.json(&args, false);
+    assert_eq!(fail["tests"][0]["failure"]["kind"], "assertion_failure");
+    assert_eq!(fail["differential"]["status"], "TESTED");
+    w.write("main.keel", "fn main(){scores.floor(12)}");
+    let private = w.json(&["check", "--json"], false);
+    assert_eq!(private["diagnostics"][0]["kind"], "private_function");
+    w.write("main.keel", "fn main(){parallel.map([],scores.floor)}");
+    let private = w.json(&["check", "--json"], false);
+    assert_eq!(private["diagnostics"][0]["kind"], "private_function");
+    w.write(
+        "keel.json",
+        &manifest.replace("vendor/scores.keel", "../scores.keel"),
+    );
+    w.json(&["lock", "--json"], false);
+    w.write("keel.json", &manifest.replace("\"scores\"", "\"other\""));
+    w.json(&["lock", "--json"], false);
+}
+
+#[test]
+fn inline_packages_reject_invalid_or_duplicate_namespaces() {
+    let w = Workspace::new();
+    let code = "package math { fn private(x:Int)->Int{return x} pub fn twice(x:Int)->Int{return private(x)*2} } test \"case\" { assert math.twice(2)==4 }";
+    w.write("math.keel", code);
+    assert_eq!(
+        w.json(&["test", "math.keel", "--engine", "both", "--json"], true)["status"],
+        "TESTED"
+    );
+    for source in [
+        "package list {pub fn get()->Int{return 0}}",
+        "package a {test \"bad\"{}}",
+        "package a {} package a {}",
+        "package a {pub fn missing(){}",
+    ] {
+        w.write("math.keel", source);
+        w.json(&["check", "math.keel", "--json"], false);
+    }
+}

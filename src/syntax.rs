@@ -362,12 +362,14 @@ pub fn parse_with_types(source: &str, types: Vec<DataType>) -> DResult<Program> 
         tokens: lex(source)?,
         types,
         generics: Vec::new(),
+        package: None,
         pos: 0,
         depth: 0,
     }
     .program()
 }
 struct Parser<'a> {
+    package: Option<String>,
     types: Vec<DataType>,
     generics: Vec<String>,
     source: &'a str,
@@ -613,16 +615,88 @@ impl Parser<'_> {
         });
         Ok(())
     }
+    fn qualified(&self, name: String) -> String {
+        if let Some(namespace) = &self.package
+            && !name.contains('.')
+            && name != "hole"
+        {
+            format!("{namespace}.{name}")
+        } else {
+            name
+        }
+    }
     fn program(&mut self) -> DResult<Program> {
         let mut functions = Vec::new();
         let mut tests = Vec::new();
+        let mut namespaces = std::collections::BTreeSet::new();
         while self.current().kind != TokenKind::Eof {
             let start = self.current().start;
+            if self.package.is_some() && self.eat("}") {
+                self.package = None;
+                continue;
+            }
+            if self.package.is_none() && self.eat("package") {
+                let name = self.ident()?;
+                if !name.starts_with(|c: char| c.is_ascii_lowercase())
+                    || matches!(
+                        name.as_str(),
+                        "clock"
+                            | "csv"
+                            | "dotenv"
+                            | "env"
+                            | "fs"
+                            | "http"
+                            | "io"
+                            | "json"
+                            | "list"
+                            | "net"
+                            | "option"
+                            | "parallel"
+                            | "process"
+                            | "result"
+                            | "sse"
+                            | "task"
+                            | "tcp"
+                            | "test"
+                            | "text"
+                            | "udp"
+                            | "websocket"
+                            | "xml"
+                            | "gen"
+                            | "hole"
+                            | "edit"
+                            | "take"
+                            | "true"
+                            | "false"
+                            | "if"
+                            | "else"
+                            | "for"
+                            | "while"
+                            | "match"
+                            | "assert"
+                            | "let"
+                            | "return"
+                            | "var"
+                    )
+                    || !namespaces.insert(name.clone())
+                {
+                    return self.error(
+                        "packages need a unique lowercase namespace outside the standard library",
+                    );
+                }
+                self.expect("{")?;
+                self.package = Some(name);
+                continue;
+            }
             let public = self.eat("pub");
+            if self.package.is_some() && !self.at("fn") {
+                return self.error("a package block can contain only functions");
+            }
             if self.at("struct") || self.at("enum") {
                 self.data_type(public)?;
             } else if self.eat("fn") {
-                let name = self.ident()?;
+                let local = self.ident()?;
+                let name = self.qualified(local);
                 if self.eat("<") {
                     loop {
                         let ty = self.type_name()?;
@@ -821,6 +895,9 @@ impl Parser<'_> {
             } else {
                 return self.error("expected struct, enum, fn, test, or property");
             }
+        }
+        if self.package.is_some() {
+            return self.error("unclosed package block");
         }
         Ok(Program {
             types: std::mem::take(&mut self.types),
@@ -1035,7 +1112,20 @@ impl Parser<'_> {
                             }
                         }
                         self.expect(")")?;
-                        ExprKind::Call(name, args)
+                        let callback = match name.as_str() {
+                            "parallel.map" | "task.scope" | "http.serve" => Some(1),
+                            "http.serve_app" | "http.serve_api" => Some(2),
+                            _ => None,
+                        };
+                        if let Some(i) = callback
+                            && let Some(Expr {
+                                kind: ExprKind::Var(worker),
+                                ..
+                            }) = args.get_mut(i)
+                        {
+                            *worker = self.qualified(worker.clone());
+                        }
+                        ExprKind::Call(self.qualified(name), args)
                     } else {
                         ExprKind::Var(name)
                     };

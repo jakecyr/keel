@@ -12,10 +12,32 @@ Source is UTF-8. Identifiers use ASCII letters, digits, and underscores, and can
 
 A file contains complete function, example-test, and property declarations.
 `keel.json` can explicitly compose entry, source, and acceptance-test files into
-one shared namespace; each file must parse independently. Functions may refer to
+the project namespace. Each file contains complete declarations. Functions may refer to
 declarations later in the file or in another listed file. Duplicate function or
-test names are errors. `pub` marks an intended public interface in inspection;
-there is no module visibility enforcement or automatic import/package discovery.
+test names are errors. `pub` marks an exported package function or an intended application interface.
+
+A local package groups functions under a namespace. For example,
+`package scores { pub fn twice(n: Int) -> Int { return n * 2 } }`
+exports `scores.twice`. Other functions in the block are private.
+Inside the block, ordinary function calls resolve in the same package.
+
+To use a separate package file, add
+`"dependencies": {"scores": "vendor/scores.keel"}` to `keel.json`.
+Review the source before running `keel lock .` to pin it in `keel.lock`.
+Commit both files and the package source. A missing or changed pin stops
+validation. Never relock an unexpected change to make a test pass.
+There are no registry downloads or build scripts.
+
+Each dependency is one file inside the project root with a single namespace
+matching the manifest key, at least one public function, and no tests or type
+declarations. Use a lowercase initial and avoid standard library namespaces.
+Packages may call each other's public functions if both are listed. The lock
+contains SHA-256 digests of exact source bytes and project-relative paths.
+It detects drift from the reviewed copy and does not authenticate publishers.
+Dependency files are protected from application body edits and skipped by
+project formatting. The compiled source order is sorted dependencies, entry,
+sources, then tests. Inspection and affected-test selectors accept qualified
+names such as `scores.twice`.
 
 Source is limited to 4 MiB per compilation snapshot. Parsing rejects nesting over
 64 parser levels and more than 64 consecutive infix operators at one precedence

@@ -295,8 +295,19 @@ or `keel run . --profile` for native calls and allocation requests on stderr.
 ## Projects and agent workflow
 
 `keel init` scaffolds the current directory; `keel init NAME` creates a directory.
-`keel.json` explicitly lists complete source/test files in one namespace; it is
-not a module or package manager. No dependencies are downloaded during builds.
+A local package groups functions under a namespace. For example,
+`package scores { pub fn twice(n: Int) -> Int { return n * 2 } }`
+exports `scores.twice`. Other functions in the block are private.
+Inside the block, ordinary function calls resolve in the same package.
+
+To use a separate package file, add
+`"dependencies": {"scores": "vendor/scores.keel"}` to `keel.json`.
+Review the source before running `keel lock .` to pin it in `keel.lock`.
+Commit both files and the package source. A missing or changed pin stops
+validation. Never relock an unexpected change to make a test pass.
+There are no registry downloads or build scripts.
+
+See [examples/packages](examples/packages) for the full layout.
 
 ```sh
 keel fmt --check
@@ -334,7 +345,7 @@ before granting executable authority or launching generated code.
 
 ## Not implemented
 
-Generic or recursive data types, modules/packages, shared ownership, closures,
+Generic or recursive data types, registry packages, shared ownership, closures,
 detached tasks, channels, distributed simulation, formal proofs, and Cranelift are
 not supported. Native compilation currently lowers through C and your system C
 compiler. The HTTP host is an example, not a production web framework.

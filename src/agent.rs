@@ -48,6 +48,7 @@ pub fn commands() -> Value {
         {"command":"keel test PROJECT --engine both --incremental --reuse-tests --json","purpose":"Reuse objects and labeled past passes during development. Omit both flags for final validation."},
         {"command":"keel test PROJECT --engine both --profile --json","purpose":"Measure CLI phases and reference calls, steps and owned bytes"},
         {"command":"keel run PROJECT --profile","purpose":"Count native function calls and allocation requests on stderr"},
+        {"command":"keel lock PROJECT --json","purpose":"Pin reviewed local package sources in keel.lock. Review changes before updating."},
         {"command":"keel build PROJECT -o build/app","purpose":"Compile a standalone native executable"},
         {"command":"keel run PROJECT --policy keel.policy.json","purpose":"Build and run with separately supplied authority"},
         {"command":"keel edit PROJECT --request edit.json --json","purpose":"Validate and atomically replace implementation bodies"},

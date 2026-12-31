@@ -55,7 +55,20 @@ built-in results and enums declared as `enum Lookup { Ok(Row), Err(Text) }`
 support this form. The enclosing result must have the same error type.
 Tests must handle errors explicitly.
 
-Built-in types: `Int` (signed 64-bit), `Bool`, `Text`, `List<Int>`, `Option<Int>`, `Result<Int, Text>`, `Result<Text, Text>`, and `Unit`. Lists/options/results are specific built-in types, not arbitrary generics. Closures, async functions and automatic package installation are unavailable. Project `keel.json` explicitly composes complete files into one namespace; it is not a module system.
+Built-in types: `Int` (signed 64-bit), `Bool`, `Text`, `List<Int>`, `Option<Int>`, `Result<Int, Text>`, `Result<Text, Text>`, and `Unit`. Lists/options/results are specific built-in types, not arbitrary generics. Closures, async functions and automatic package installation are unavailable.
+
+A local package groups functions under a namespace. For example,
+`package scores { pub fn twice(n: Int) -> Int { return n * 2 } }`
+exports `scores.twice`. Other functions in the block are private.
+Inside the block, ordinary function calls resolve in the same package.
+
+To use a separate package file, add
+`"dependencies": {"scores": "vendor/scores.keel"}` to `keel.json`.
+Review the source before running `keel lock .` to pin it in `keel.lock`.
+Commit both files and the package source. A missing or changed pin stops
+validation. Never relock an unexpected change to make a test pass.
+There are no registry downloads or build scripts.
+
 
 Arithmetic overflow and invalid indexing trap consistently. Evaluation is left to right; `&&`/`||` short-circuit. No implicit numeric/text conversions. `text.len` counts UTF-8 bytes. Use `text.from_int`, `text.concat`, and explicit `text.clone`.
 

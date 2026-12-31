@@ -17,11 +17,10 @@
 #include <fcntl.h>
 #include <poll.h>
 
-#if defined(KEEL_UNIT) || defined(KEEL_DRIVER)
-#define K_LINK
-#else
-#define K_LINK static
-#endif
+/* Keep external linkage for the entire generated call graph. Apple Clang
+   21 otherwise eliminates a necessary range check when specializing a
+   private callee of a worker (see the packages regression test). */
+#define K_LINK __attribute__((visibility("hidden")))
 /* Split compilation defines shared state in the driver only. */
 #if defined(KEEL_UNIT)
 #define K_GLOBAL extern

@@ -298,8 +298,14 @@ impl<'a> Emitter<'a> {
                 self.assign_temp(
                     Type::ResultIntText,
                     format!(
-                        "k_task_scope({},f_{worker},{},{},{},&{},{})",
-                        input.name, width.name, fuel.name, seed.name, output.name, self.tests
+                        "k_task_scope({},{},{},{},{},&{},{})",
+                        input.name,
+                        symbol(worker),
+                        width.name,
+                        fuel.name,
+                        seed.name,
+                        output.name,
+                        self.tests
                     ),
                 )
             }
@@ -310,7 +316,7 @@ impl<'a> Emitter<'a> {
                 };
                 self.assign_temp(
                     Type::ListInt,
-                    format!("k_parallel_map({}, f_{handler})", values.name),
+                    format!("k_parallel_map({}, {})", values.name, symbol(handler)),
                 )
             }
             ExprKind::Call(name, args) if name == "http.serve_app" || name == "http.serve_api" => {
@@ -322,14 +328,15 @@ impl<'a> Emitter<'a> {
                 self.assign_temp(
                     Type::Unit,
                     format!(
-                        "{}({}, {}, f_{handler})",
+                        "{}({}, {}, {})",
                         if name == "http.serve_api" {
                             "k_serve_api"
                         } else {
                             "k_serve_app"
                         },
                         port.name,
-                        root.name
+                        root.name,
+                        symbol(handler)
                     ),
                 )
             }
@@ -338,7 +345,10 @@ impl<'a> Emitter<'a> {
                 let ExprKind::Var(handler) = &args[1].kind else {
                     unreachable!()
                 };
-                self.assign_temp(Type::Unit, format!("k_serve({}, f_{handler})", port.name))
+                self.assign_temp(
+                    Type::Unit,
+                    format!("k_serve({}, {})", port.name, symbol(handler)),
+                )
             }
             ExprKind::Call(name, args) => {
                 if let Some(op) = self.program.data_op(name) {
@@ -434,7 +444,7 @@ impl<'a> Emitter<'a> {
                     (
                         f.params.iter().map(|p| (p.ty, p.mode)).collect(),
                         f.result,
-                        format!("f_{name}"),
+                        symbol(name),
                     )
                 };
                 let mut values = Vec::new();
@@ -792,11 +802,17 @@ impl<'a> Emitter<'a> {
         )
     }
 }
+fn symbol(name: &str) -> String {
+    match name.split_once('.') {
+        Some((namespace, local)) => format!("kp_{}_{namespace}_{local}", namespace.len()),
+        None => format!("f_{name}"),
+    }
+}
 fn signature(f: &Function) -> String {
     format!(
-        "K_LINK {} f_{}({})",
+        "K_LINK {} {}({})",
         ctype(f.result),
-        f.name,
+        symbol(&f.name),
         if f.params.is_empty() {
             "void".into()
         } else {

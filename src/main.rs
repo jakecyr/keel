@@ -723,6 +723,12 @@ fn edit_context(
         }
         let owner = context.and_then(|c| c.at(function.body_start));
         if let Some(owner) = owner {
+            if owner.dependency {
+                return Err(
+                    "package_protected: edit vendored sources explicitly and refresh keel.lock"
+                        .into(),
+                );
+            }
             if owner.protected {
                 return Err("acceptance_protected: declarations in manifest test files cannot be structurally edited".into());
             }
@@ -875,7 +881,7 @@ fn review(source: &str, program: &Program, args: &[String]) -> Result<Value> {
 }
 fn usage() {
     terminal::document(
-        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
+        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel lock PROJECT [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
     );
 }
 fn execute() -> Result<i32> {
@@ -996,6 +1002,12 @@ fn execute() -> Result<i32> {
     let path = PathBuf::from(args.get(1).ok_or("expected source file")?);
     let json_output = args.iter().any(|a| a == "--json");
     let mut progress = terminal::Progress::new(json_output, "Loading project");
+    if command == "lock" {
+        let value = project::Project::lock(&path)?;
+        progress.finish();
+        report(&value, json_output);
+        return Ok(0);
+    }
     if command == "init" {
         progress.stage("Initializing project");
         let value = project::init(&path)?;
@@ -1044,6 +1056,9 @@ fn execute() -> Result<i32> {
             let mut changed = Vec::new();
             let mut types = Vec::new();
             for part in &project.parts {
+                if part.dependency {
+                    continue;
+                }
                 let formatted = format::source(&part.source);
                 types = syntax::parse_with_types(&formatted, types)
                     .map_err(|d| format!("formatter produced invalid syntax: {}", d.message))?
@@ -1147,7 +1162,7 @@ fn execute() -> Result<i32> {
         "test" => test_engine(source, &program, &analysis, &args)?,
         "edit" => {
             if project.manifest.is_none() && project.parts[0].protected {
-                return Err("acceptance_protected: this file is listed in its containing project's acceptance tests".into());
+                return Err("acceptance_protected: this file is listed in its containing project's acceptance tests or dependencies".into());
             }
             if project.manifest.is_some() {
                 edit_context(&path, source, &program, &args, Some(&project))?
@@ -1175,6 +1190,15 @@ fn execute() -> Result<i32> {
     if profile {
         let end = Instant::now();
         value["timing_us"] = json!({"load":(loaded-start).as_micros(),"parse_and_check":(checked_at-loaded).as_micros(),"command":(end-checked_at).as_micros(),"total":(end-start).as_micros()});
+    }
+    let packages = project
+        .parts
+        .iter()
+        .filter(|p| p.dependency)
+        .map(|p| json!({"path":p.path,"sha256":cache::digest(p.source.as_bytes())}))
+        .collect::<Vec<_>>();
+    if !packages.is_empty() {
+        value["packages"] = json!(packages);
     }
     project.annotate(&mut value);
     let failed = matches!(

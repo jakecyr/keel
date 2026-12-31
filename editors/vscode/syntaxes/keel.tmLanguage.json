@@ -64,7 +64,7 @@
     "keywords": {
       "patterns": [
         { "name": "storage.modifier.keel", "match": "\\b(?:pub|read|edit|take)\\b" },
-        { "name": "storage.type.keel", "match": "\\b(?:let|var|struct|enum)\\b" },
+        { "name": "storage.type.keel", "match": "\\b(?:let|var|struct|enum|package)\\b" },
         { "name": "keyword.control.keel", "match": "\\b(?:if|else|while|for|in|return|match|assert)\\b" },
         { "name": "keyword.other.keel", "match": "\\b(?:test|property|model|reaches|with|effects|requires|ensures)\\b" },
         { "name": "variable.language.keel", "match": "\\bresult\\b" }

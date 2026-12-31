@@ -181,7 +181,9 @@ impl Previous<'_> {
                 .iter()
                 .zip(&program.functions)
                 .all(|(old, new)| {
-                    self.source[old.start..old.body_start] == source[new.start..new.body_start]
+                    old.name == new.name
+                        && self.source[old.start..old.body_start]
+                            == source[new.start..new.body_start]
                 })
     }
 }
@@ -410,6 +412,38 @@ pub fn check(source: &str, program: &Program, previous: Option<Previous<'_>>) ->
             )?;
         }
         c.block(&test.body, &mut env)?;
+    }
+    let private: BTreeSet<_> = program
+        .functions
+        .iter()
+        .filter(|f| !f.public && f.name.contains('.'))
+        .map(|f| &f.name)
+        .collect();
+    for (caller, calls) in &c.analysis.calls {
+        for target in calls {
+            if private.contains(target)
+                && caller.split_once('.').map(|p| p.0) != target.split_once('.').map(|p| p.0)
+            {
+                let at = program
+                    .functions
+                    .iter()
+                    .find(|f| f.name == *caller)
+                    .map(|f| f.start)
+                    .or_else(|| {
+                        program
+                            .tests
+                            .iter()
+                            .find(|t| Some(t.name.as_str()) == caller.strip_prefix("test:"))
+                            .map(|t| t.at)
+                    })
+                    .unwrap_or(0);
+                return c.err(
+                    at,
+                    "private_function",
+                    format!("'{target}' is private to its package"),
+                );
+            }
+        }
     }
     Ok(c.analysis)
 }

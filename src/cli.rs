@@ -6,6 +6,7 @@ pub fn default_project(args: &mut Vec<String>) {
         matches!(
             command.as_str(),
             "init"
+                | "lock"
                 | "check"
                 | "lint"
                 | "inspect"
@@ -25,6 +26,9 @@ pub fn default_project(args: &mut Vec<String>) {
 
 pub fn help(command: &str) -> Option<&'static str> {
     Some(match command {
+        "lock" => {
+            "keel lock [PROJECT] [--json]\n\nPin reviewed local package sources in keel.lock. Dependencies must stay within the project directory."
+        }
         "init" => {
             "keel init [DIRECTORY] [--json]\n\nCreate a project (default: current directory). Creates src/main.keel, tests/acceptance.keel, keel.json, a deny-by-default policy, AGENTS.md and CLAUDE.md. Existing source and human instructions are preserved.\n\n  keel init hello\n  cd hello\n  keel test\n  keel run --allow-stdout"
         }
@@ -126,7 +130,7 @@ pub fn validate(args: &[String]) -> Result<(), String> {
         "review" => (&["--json"], &["--against"]),
         "explain" => (&["--json"], &["--offset"]),
         "fmt" => (&["--json", "--check"], &[]),
-        "init" => (&["--json"], &[]),
+        "init" | "lock" => (&["--json"], &[]),
         _ => return Err(format!("unknown command '{command}'; use keel --help")),
     };
     if args.get(1).is_none_or(|s| s.starts_with('-')) {
