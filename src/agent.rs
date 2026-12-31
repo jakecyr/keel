@@ -45,6 +45,7 @@ pub fn commands() -> Value {
         {"command":"keel test PROJECT [--affected-by FUNCTION | --since BASELINE] --engine both --json","purpose":"Run tests reaching a function or affected by changes since a baseline file/project. Omit selectors for final validation."},
         {"command":"keel test PROJECT --filter NAME --trace --json","purpose":"Return bounded reference execution events for the final or failing case"},
         {"command":"keel test PROJECT --filter NAME --input JSON --engine both --json","purpose":"Replay one structured property or model input within its declared domain"},
+        {"command":"keel test PROJECT --engine both --incremental --reuse-tests --json","purpose":"Reuse objects and labeled past passes during development. Omit both flags for final validation."},
         {"command":"keel build PROJECT -o build/app","purpose":"Compile a standalone native executable"},
         {"command":"keel run PROJECT --policy keel.policy.json","purpose":"Build and run with separately supplied authority"},
         {"command":"keel edit PROJECT --request edit.json --json","purpose":"Validate and atomically replace implementation bodies"},
@@ -104,7 +105,7 @@ pub fn execute(args: &[String]) -> Result<Value> {
     ];
     inspect_args.extend_from_slice(args.get(first..).unwrap_or(&[]));
     crate::cli::validate(&inspect_args)?;
-    let mut context = json!({"schema":1,"version":env!("CARGO_PKG_VERSION"),"language_reference":GUIDE,"commands":commands()["commands"],"project":null,"incomplete":false,"unsupported":["recursive or generic data declarations and trait bounds","async, general structured tasks and channels","Cranelift and incremental native compilation","host capability objects and distributed simulation","formal proof and production certification"]});
+    let mut context = json!({"schema":1,"version":env!("CARGO_PKG_VERSION"),"language_reference":GUIDE,"commands":commands()["commands"],"project":null,"incomplete":false,"unsupported":["recursive or generic data declarations and trait bounds","async, general structured tasks and channels","Cranelift","host capability objects and distributed simulation","formal proof and production certification"]});
     if let Some(path) = path {
         let project = match crate::project::Project::load(Path::new(path)) {
             Ok(project) => project,

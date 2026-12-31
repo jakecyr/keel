@@ -375,6 +375,8 @@ for new and changed tests plus tests reaching changed declarations. See the
 [selection rules](agent-protocol.md#focused-validation). With no selector,
 the full suite runs.
 
+Optional [local reuse](agent-protocol.md#opt-in-local-reuse) is available during development. Omit both cache flags for final validation.
+
 The default native engine runs each test declaration in its own subprocess;
 all samples of a property share that process. Defaults are 100 samples, seed 1,
 2,000 ms per test declaration, and a 30,000 ms suite execution budget.

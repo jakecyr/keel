@@ -772,7 +772,7 @@ impl<'a> Emitter<'a> {
 }
 fn signature(f: &Function) -> String {
     format!(
-        "static {} f_{}({})",
+        "K_LINK {} f_{}({})",
         ctype(f.result),
         f.name,
         if f.params.is_empty() {
@@ -794,6 +794,24 @@ fn signature(f: &Function) -> String {
     )
 }
 pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
+    modules(program, analysis, tests).single()
+}
+pub struct Modules {
+    pub header: String,
+    pub functions: Vec<String>,
+    pub driver: String,
+}
+impl Modules {
+    pub fn single(&self) -> String {
+        let mut source = self.header.clone();
+        for unit in &self.functions {
+            source.push_str(unit);
+        }
+        source.push_str(&self.driver);
+        source
+    }
+}
+pub fn modules(program: &Program, analysis: &Analysis, tests: bool) -> Modules {
     let mut out = include_str!("runtime.c").to_string();
     if !program.types.is_empty() || program.functions.iter().any(|f| !f.generics.is_empty()) {
         out.push_str(include_str!("data.c"));
@@ -827,6 +845,14 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
     for f in &program.functions {
         writeln!(out, "{};", signature(f)).unwrap();
     }
+    if tests {
+        for i in 0..program.tests.len() {
+            writeln!(out, "K_LINK void test_{i}(void);").unwrap();
+        }
+    }
+    let header = out;
+    let mut functions = Vec::new();
+    let mut out = String::new();
     for f in &program.functions {
         let mut e = Emitter::new(program, analysis, tests);
         e.result = f.result;
@@ -852,7 +878,7 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
             e.assertion(contract, "precondition_failure");
         }
         e.block(&f.body);
-        out.push_str(&e.finish(&signature(f), f.result, &f.ensures));
+        functions.push(e.finish(&signature(f), f.result, &f.ensures));
     }
     if tests {
         for (i, test) in program.tests.iter().enumerate() {
@@ -888,7 +914,7 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
             if !test.fixtures.is_empty() {
                 e.line("k_mock_finish();");
             }
-            out.push_str(&e.finish(&format!("static void test_{i}(void)"), Type::Unit, &[]));
+            functions.push(e.finish(&format!("K_LINK void test_{i}(void)"), Type::Unit, &[]));
         }
         out.push_str("int main(int argc, char **argv) {\n k_std_init();\n if(argc!=5) return 64;\n size_t selected=(size_t)strtoull(argv[1],NULL,10);\n uint64_t seed=strtoull(argv[2],NULL,10); if(!seed) seed=1;\n size_t cases=(size_t)strtoull(argv[3],NULL,10);\n switch(selected) {\n");
         for (i, test) in program.tests.iter().enumerate() {
@@ -910,7 +936,11 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
             out.push_str("return 0;\n}\n");
         }
     }
-    out
+    Modules {
+        header,
+        functions,
+        driver: out,
+    }
 }
 
 // Search the checked call graph, including test bodies recorded by the checker.

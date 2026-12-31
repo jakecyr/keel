@@ -115,6 +115,8 @@ For deadline tests, `test "expiry" with clock(99) { test.advance_clock(1) assert
 
 `hole("name")` needs an expected type (return position, annotated binding, or typed argument). Inspect returns its expected type/bindings/effects. `check` returns INCOMPLETE; builds reject holes; reached holes return BLOCKED.
 
+Use `--incremental` for native object reuse and `--reuse-tests` for labeled local passes. Omit both flags for fresh acceptance. A focused `--trace` shows the final or failing reference case.
+
 Tests return TESTED, FAILED, BLOCKED, or UNKNOWN. TESTED means recorded cases passed, not universal correctness. Reference/native parity is additional sampled evidence, not a soundness proof. Replay using the returned revision and `keel test . --filter 'exact property name' --value N --json`. Timeouts and resource limits must be reported, not hidden by retries.
 
 ## Structural edit request

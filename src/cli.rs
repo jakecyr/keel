@@ -32,13 +32,13 @@ pub fn help(command: &str) -> Option<&'static str> {
             "keel check [FILE_OR_PROJECT] [--json]\n\nCheck syntax, types, ownership and effects. Defaults to the current project. Does not run tests; incomplete holes exit nonzero."
         }
         "build" => {
-            "keel build [FILE_OR_PROJECT] [-o BINARY] [--emit-c FILE] [--json]\n\nBuild a native executable using your C compiler. Defaults to the current project; the result prints its executable path. Unresolved holes are rejected.\n\n  keel build -o build/hello\n  ./build/hello --allow-stdout"
+            "keel build [FILE_OR_PROJECT] [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n\nBuild a native executable using your C compiler. Defaults to the current project; the result prints its executable path. Unresolved holes are rejected.\n\n  keel build -o build/hello\n  ./build/hello --allow-stdout"
         }
         "run" => {
-            "keel run [FILE_OR_PROJECT] [-o BINARY] [--emit-c FILE] [--json]\n         [--policy POLICY.json | --allow-stdout --allow-net=127.0.0.1:PORT]\n         [--allow-connect=ORIGIN --allow-read=PATH --allow-env=NAME]\n         [--allow-write=PATH --allow-exec=PATH --allow-clock=monotonic]\n\nBuild and run the current project by default. No external authority is granted implicitly. The starter greeting needs --allow-stdout. Policy files cannot be combined with permission overrides.\n\n  keel run --allow-stdout"
+            "keel run [FILE_OR_PROJECT] [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n         [--policy POLICY.json | --allow-stdout --allow-net=127.0.0.1:PORT]\n         [--allow-connect=ORIGIN --allow-read=PATH --allow-env=NAME]\n         [--allow-write=PATH --allow-exec=PATH --allow-clock=monotonic]\n\nBuild and run the current project by default. No external authority is granted implicitly. The starter greeting needs --allow-stdout. Policy files cannot be combined with permission overrides.\n\n  keel run --allow-stdout"
         }
         "test" => {
-            "keel test [FILE_OR_PROJECT] [--engine native|reference|both] [--json]\n          [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace]\n          [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink]\n\nDefaults: current project, native engine, 100 property cases, seed 1, 2000 ms/test, 30000 ms/suite, 256 MiB/worker (Linux only). Reference execution has separate interpreter limits.\n--affected-by selects tests that call a function directly or indirectly. --since compares against a baseline file or project and includes new or changed tests. Omit selectors for the full suite.\nTESTED is sampled evidence; FAILED/BLOCKED/UNKNOWN exit nonzero. Replay --value requires exactly one selected property.\n--trace shows the final case of exactly one test (reference by default, or both).\n\n  keel test --engine both\n  keel test --filter 'property name' --value 17 --json"
+            "keel test [FILE_OR_PROJECT] [--engine native|reference|both] [--json]\n          [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n          [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink]\n\nDefaults: current project, native engine, 100 property cases, seed 1, 2000 ms/test, 30000 ms/suite, 256 MiB/worker (Linux only). Reference execution has separate interpreter limits.\n--affected-by selects tests that call a function directly or indirectly. --since compares against a baseline file or project and includes new or changed tests. Omit selectors for the full suite.\nTESTED is sampled evidence; FAILED/BLOCKED/UNKNOWN exit nonzero. Replay --value requires exactly one selected property.\n--reuse-tests restores labeled prior passes. Omit it for acceptance. --incremental reuses native objects.\n--trace shows the final case of exactly one test (reference by default, or both).\n\n  keel test --engine both\n  keel test --filter 'property name' --value 17 --json"
         }
         "fmt" => {
             "keel fmt [FILE_OR_PROJECT] [--check] [--json]\n\nFormat indentation and whitespace (current project by default). Preserves comments and string bytes. --check makes no changes and exits nonzero if formatting is needed."
@@ -79,13 +79,19 @@ pub fn validate(args: &[String]) -> Result<(), String> {
         "check" => (&["--json"], &[]),
         "lint" => (&["--json", "--deny-warnings"], &[]),
         "inspect" => (&["--json"], &["--symbol", "--max-chars"]),
-        "build" => (&["--json"], &["-o", "--emit-c"]),
+        "build" => (&["--json", "--incremental"], &["-o", "--emit-c"]),
         "run" => (
-            &["--json", "--allow-stdout"],
+            &["--json", "--allow-stdout", "--incremental"],
             &["-o", "--emit-c", "--policy"],
         ),
         "test" => (
-            &["--json", "--no-shrink", "--trace"],
+            &[
+                "--json",
+                "--no-shrink",
+                "--trace",
+                "--incremental",
+                "--reuse-tests",
+            ],
             &[
                 "--cases",
                 "--seed",

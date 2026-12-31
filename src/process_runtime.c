@@ -33,7 +33,7 @@ static KResult k_write_text(KText path, KText value) {
 }
 #ifdef KEEL_TEST_CLOCK
 /* Only user-visible clock reads are simulated. Host timeouts use k_millis. */
-static int64_t k_test_clock_ms = -1;
+K_GLOBAL int64_t k_test_clock_ms K_INIT(-1);
 static void k_test_advance_clock(int64_t delta, size_t at) {
   if (k_test_clock_ms < 0) k_fail("permission_denied_clock", 0);
   if (delta < 0) k_fail("negative_clock_advance", at);
@@ -49,9 +49,9 @@ static int64_t k_clock_millis(void) {
 }
 
 typedef struct { int64_t handle; pid_t pid; } KChild;
-static KChild k_children[32];
-static int64_t k_next_child = 1;
-static bool k_child_cleanup_registered = false;
+K_GLOBAL KChild k_children[32];
+K_GLOBAL int64_t k_next_child K_INIT(1);
+K_GLOBAL bool k_child_cleanup_registered K_INIT(false);
 static sigset_t k_process_block_signals(void) {
   sigset_t blocked, previous;
   sigemptyset(&blocked); sigaddset(&blocked, SIGINT); sigaddset(&blocked, SIGTERM);

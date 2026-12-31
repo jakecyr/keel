@@ -52,6 +52,7 @@ fn options() -> TestOptions {
         timeout_ms: 2000,
         replay: None,
         trace: false,
+        incremental: false,
         input: None,
         explicit_cases: false,
         shrink: true,

@@ -1093,3 +1093,154 @@ fn since_compares_checked_projects_including_changed_and_removed_tests() {
         "tool_error"
     );
 }
+
+fn cached(work: &Workspace, args: &[&str], success: bool) -> Value {
+    let mut command = work.command(CLI, args);
+    command
+        .env("KEEL_CACHE_DIR", work.path("cache"))
+        .arg("--json");
+    let result = work.run_command(command);
+    assert_eq!(
+        result.status.success(),
+        success,
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    serde_json::from_slice(&result.stdout).unwrap()
+}
+
+#[test]
+fn object_reuse_keeps_shared_permissions_and_invalidates_the_changed_body() {
+    let w = Workspace::new();
+    let source = r#"
+fn get()->Int {return 1}
+fn show() effects {io.stdout}{io.println(text.from_int(get()))}
+fn main() effects {io.stdout} {show()}
+"#;
+    let build = [
+        "build",
+        "a.keel",
+        "--incremental",
+        "-o",
+        "app",
+        "--emit-c",
+        "app.c",
+    ];
+    w.write("a.keel", source);
+    let first = cached(&w, &build, true);
+    assert_eq!(first["build"]["compiled_objects"], 4);
+    assert_eq!(cached(&w, &build, true)["build"]["reused_objects"], 4);
+    assert!(
+        !w.run_command(w.command(w.path("app"), &[]))
+            .status
+            .success()
+    );
+    w.write("a.keel", &source.replace("return 1", "return 2"));
+    let changed = cached(&w, &build, true);
+    assert_eq!(changed["build"]["compiled_objects"], 1);
+    assert_eq!(changed["build"]["reused_objects"], 3);
+    assert_eq!(
+        w.run_command(w.command(w.path("app"), &["--allow-stdout"]))
+            .stdout,
+        b"2\n"
+    );
+    let object = fs::read_dir(w.path("cache/v1"))
+        .unwrap()
+        .flatten()
+        .find(|f| f.file_name().to_string_lossy().starts_with("object-"))
+        .unwrap();
+    // Corrupt all entries (including any old variant). No stale object is linked.
+    assert!(object.path().is_file());
+    for f in fs::read_dir(w.path("cache/v1")).unwrap().flatten() {
+        fs::write(f.path(), "corrupt").unwrap();
+    }
+    assert_eq!(cached(&w, &build, true)["build"]["compiled_objects"], 4);
+}
+
+#[test]
+fn cached_passes_follow_transitive_calls_contracts_fixtures_and_budgets() {
+    let w = Workspace::new();
+    let source = r#"
+fn leaf() -> Int {return 3}
+fn wrapped() -> Int ensures result==leaf() {return 3}
+test "contract" {assert wrapped()==3}
+test "clock" with clock(3) {assert clock.millis()==3}
+"#;
+    w.write("a.keel", source);
+    let args = [
+        "test",
+        "a.keel",
+        "--reuse-tests",
+        "--engine",
+        "both",
+        "--incremental",
+    ];
+    assert_eq!(cached(&w, &args, true)["cache"]["stored"], 2);
+    let hit = cached(&w, &args, true);
+    assert_eq!(hit["cache"]["reused"], 2);
+    assert_eq!(hit["cache"]["executed"], 0);
+    assert_eq!(hit["differential"]["reference"]["tests"][0]["cached"], true);
+    assert!(hit["build"].is_null());
+    for extra in [
+        ["--seed", "19"],
+        ["--cases", "10"],
+        ["--timeout-ms", "1550"],
+        ["--budget-ms", "20000"],
+        ["--memory-mib", "512"],
+    ] {
+        let mut modified = args.to_vec();
+        modified.extend(extra);
+        assert_eq!(cached(&w, &modified, true)["cache"]["reused"], 0);
+    }
+    w.write("a.keel", &source.replacen("return 3", "return 4", 1));
+    for _ in 0..2 {
+        let r = cached(&w, &args, false);
+        assert_eq!(r["cache"]["reused"], 1);
+        assert_eq!(r["tests"][0]["failure"]["kind"], "postcondition_failure");
+        assert_eq!(r["tests"][1]["cached"], true);
+    }
+    w.write("a.keel", &source.replace("clock(3)", "clock(9)"));
+    let r = cached(&w, &args, false);
+    assert_eq!(r["tests"][1]["failure"]["comparison"]["actual"], 9);
+    assert_eq!(r["tests"][0]["cached"], true);
+    w.write("a.keel", source);
+    assert!(w.json(&["test", "a.keel", "--json"], true)["cache"].is_null());
+    for f in fs::read_dir(w.path("cache/v1")).unwrap().flatten() {
+        if f.file_name().to_string_lossy().starts_with("pass-") {
+            fs::write(f.path(), "corrupt").unwrap();
+        }
+    }
+    assert_eq!(cached(&w, &args, true)["cache"]["reused"], 0);
+    let reference = ["test", "a.keel", "--reuse-tests", "--engine", "reference"];
+    assert_eq!(cached(&w, &reference, true)["cache"]["reused"], 0);
+    assert_eq!(cached(&w, &reference, true)["cache"]["reused"], 2);
+    let none = cached(
+        &w,
+        &["test", "a.keel", "--reuse-tests", "--filter", "absent"],
+        false,
+    );
+    assert_eq!(none["status"], "UNKNOWN");
+}
+
+#[test]
+fn cached_structured_cases_have_shared_inputs_and_reachability() {
+    let w = Workspace::new();
+    for file in ["offline.keel", "model.keel", "data.keel"] {
+        w.example(file);
+        let args = [
+            "test",
+            file,
+            "--engine",
+            "both",
+            "--incremental",
+            "--reuse-tests",
+        ];
+        let run = cached(&w, &args, true);
+        assert_eq!(run["differential"]["status"], "TESTED");
+        let rebased = cached(&w, &args, true);
+        assert_eq!(
+            rebased["cache"]["reused"],
+            run["tests"].as_array().unwrap().len()
+        );
+    }
+}

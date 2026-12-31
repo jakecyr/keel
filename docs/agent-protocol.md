@@ -28,7 +28,7 @@ that might never execute for a particular input.
   previous source file or project directory. Both snapshots must check. Keel
   compares complete declarations by name and source text, including headers,
   contracts, properties and their generator bounds. It selects new or changed
-  tests and tests reaching any new or changed function. Removed declarations
+  tests and tests reaching any new or changed function. Type changes select every test. Removed declarations
   are listed separately. A baseline is a path, not a Git ref or a passing run.
 - `--filter TEXT` selects an exact test name first, then substring matches if
   there is no exact match. Choose one selector per run.
@@ -61,11 +61,10 @@ Methods are `check`, `inspect`, `test`, `lint`, `format`, `stats`, and `shutdown
 
 The service caches exact-source snapshots. On a miss, Keel parses the full
 source and rebuilds signatures. If the last cached snapshot checked without
-holes and all function headers match in order, Keel reuses the checks and call
+holes and all type definitions and function headers match in order, Keel reuses the checks and call
 edges of byte-identical declarations at corresponding positions. It always
 checks edited bodies. `stats.reused_declarations` counts reused checks on
-successful misses, separately from exact snapshot hits. Tests always execute
-afresh. Cache byte accounting is conservative estimation, not an OS memory reservation. `stats` reports hits, misses, estimated bytes, and entry count. Inputs are limited to 4 MiB of source and 8 MiB per JSON line. Tests execute with per-worker and suite time budgets; Linux workers also enforce the configured address-space limit. Platform limitations are reported.
+successful misses, separately from exact snapshot hits. Tests execute afresh by default. Cache byte accounting is conservative estimation, not an OS memory reservation. `stats` reports hits, misses, estimated bytes, and entry count. Inputs are limited to 4 MiB of source and 8 MiB per JSON line. Tests execute with per-worker and suite time budgets; Linux workers also enforce the configured address-space limit. Platform limitations are reported.
 
 ## Project initialization
 
@@ -90,3 +89,41 @@ reports `failure.comparison` with `operator`, `actual` (left) and `expected`
 directly. Text reports a redaction marker and byte count, lists give length
 and options and results give their tag. Numeric data, identifiers and test
 names are visible. Use synthetic data for sensitive scenarios.
+
+## Opt-in local reuse
+
+```sh
+keel build . --incremental --json
+keel test . --engine both --incremental --reuse-tests --json
+keel test . --engine both --json
+```
+
+The final command always compiles and executes afresh. Use it for acceptance.
+The two flags are independent.
+
+- `--incremental` on build, run or native tests compiles separate C objects and
+  links a new binary. Small programs get one object per declaration plus a
+  driver. Larger projects group declarations to limit compiler invocations.
+  Global state lives in the driver, including permission checks and test services.
+  The key includes the Keel executable, C toolchain, flags, expanded system
+  headers, runtime, signatures and generated code. A change in byte offsets
+  can invalidate later objects. Inspect `build.compiled_objects`,
+  `build.reused_objects` and `build.elapsed_us`. Cold builds can be slower.
+- `--reuse-tests` restores completed passes only. Each key covers the exact test,
+  including fixture and generator declarations, reachable function bodies,
+  contracts, type definitions, Keel executable, platform, selected engine and
+  execution options. Native keys include C compiler identity and toolchain
+  settings. This is local development evidence. Clear the cache after changes
+  to the external host environment. Replays, traces, holes, host XML and
+  parallel workers bypass result reuse. A missing or corrupt entry triggers
+  execution. Empty selections stay UNKNOWN.
+- `cache.reused` counts restored tests. Each restored row includes `cached: true`
+  and `tested_revision`. Test results may apply across revisions if unrelated
+  code changed. Cached evidence is historical. It says nothing about whether a
+  new run would finish within its current resource budget.
+
+The private local store is `$HOME/.cache/keel/v1` or `$KEEL_CACHE_DIR/v1`
+when an absolute override is set. It contains executable build artifacts and
+test metadata. Use a trusted local directory. Entries have integrity checks,
+without authentication against the owner. No automatic eviction runs. The
+versioned cache directory is disposable when no build is using it.

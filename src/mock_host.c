@@ -17,7 +17,7 @@ typedef struct {
     size_t nfiles, nvars, nreplies, next, bytes;
     KText output;
 } KMockHost;
-static KMockHost k_mock;
+K_GLOBAL KMockHost k_mock;
 static void k_mock_begin(bool fs, bool env, bool net, bool capture) {
     k_mock.fs = fs;
     k_mock.env = env;

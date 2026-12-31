@@ -1,6 +1,7 @@
 mod agent;
 #[cfg(test)]
 mod audit_tests;
+mod cache;
 mod check;
 mod cli;
 mod eval;
@@ -149,6 +150,10 @@ fn compile(
         .arg("-o")
         .arg(&target);
     native_libraries(&mut command, analysis, tests)?;
+    run_compiler(&mut command, build_timeout()?)?;
+    publish(&target, output)
+}
+fn build_timeout() -> Result<u64> {
     let timeout = env::var("KEEL_BUILD_TIMEOUT_MS")
         .ok()
         .map(|v| {
@@ -160,7 +165,10 @@ fn compile(
     if !(1..=300_000).contains(&timeout) {
         return Err("KEEL_BUILD_TIMEOUT_MS must be 1..300000".into());
     }
-    let result = process::capture(&mut command, timeout, 2048)?;
+    Ok(timeout)
+}
+fn run_compiler(command: &mut Command, timeout: u64) -> Result<()> {
+    let result = process::capture(command, timeout, 2048)?;
     if result.timed_out {
         return Err(format!(
             "compiler_execution_limit: native compiler exceeded {timeout} ms"
@@ -172,11 +180,14 @@ fn compile(
             result.stderr
         ));
     }
+    Ok(())
+}
+fn publish(target: &Path, output: &Path) -> Result<()> {
     files::atomic_write(
         output,
-        &fs::read(&target).map_err(|e| e.to_string())?,
+        &fs::read(target).map_err(|e| e.to_string())?,
         Some(
-            fs::metadata(&target)
+            fs::metadata(target)
                 .map_err(|e| e.to_string())?
                 .permissions(),
         ),
@@ -190,6 +201,7 @@ struct TestOptions {
     timeout_ms: u64,
     replay: Option<i64>,
     trace: bool,
+    incremental: bool,
     input: Option<Value>,
     explicit_cases: bool,
     shrink: bool,
@@ -286,8 +298,13 @@ fn run_tests(
     }
     let temporary = Temp::new()?;
     let binary = temporary.0.join("tests");
+    let mut build = None;
     if !program.tests.is_empty() {
-        compile(program, analysis, true, &binary, None)?;
+        if options.incremental {
+            build = Some(cache::compile(program, analysis, true, &binary, None)?);
+        } else {
+            compile(program, analysis, true, &binary, None)?;
+        }
     }
     let mut results = Vec::new();
     let deadline = Instant::now() + Duration::from_millis(options.budget_ms);
@@ -423,9 +440,11 @@ fn run_tests(
     } else {
         "TESTED"
     };
-    Ok(
-        json!({"status":state,"revision":revision(source),"tests":results,"assurance":"TESTED means only the recorded cases passed; contracts are ENFORCED at runtime, never PROVEN","holes":analysis.holes,"limits":{"suite_ms":options.budget_ms,"worker_ms":options.timeout_ms,"memory_mib":options.memory_mib,"memory_enforced":cfg!(target_os="linux") && options.memory_mib>0}}),
-    )
+    let mut report = json!({"status":state,"revision":revision(source),"tests":results,"assurance":"TESTED means only the recorded cases passed; contracts are ENFORCED at runtime, never PROVEN","holes":analysis.holes,"limits":{"suite_ms":options.budget_ms,"worker_ms":options.timeout_ms,"memory_mib":options.memory_mib,"memory_enforced":cfg!(target_os="linux") && options.memory_mib>0}});
+    if let Some(build) = build {
+        report["build"] = build;
+    }
+    Ok(report)
 }
 fn test_engine(
     source: &str,
@@ -454,12 +473,41 @@ fn test_engine(
             "--trace needs exactly one selected test and the reference or both engine".into(),
         );
     }
-    let mut report = match engine {
-        "native" => run_tests(source, program, analysis, &options),
-        "reference" => eval::run_tests(source, program, &options),
+    if options.incremental && engine == "reference" {
+        return Err("--incremental needs a native engine".into());
+    }
+    let mut report = if args.iter().any(|a| a == "--reuse-tests")
+        && options.input.is_none()
+        && options.replay.is_none()
+        && !options.trace
+        && analysis.holes.is_empty()
+        && !program.tests.is_empty()
+    {
+        cache::tests(source, program, analysis, &options, engine)?
+    } else {
+        execute_tests(source, program, analysis, &options, engine)?
+    };
+    if !analysis.holes.is_empty() && report.get("holes").is_none() {
+        report["holes"] = json!(analysis.holes);
+    }
+    if let Some(selection) = selection {
+        report["selection"] = selection.report;
+    }
+    Ok(report)
+}
+fn execute_tests(
+    source: &str,
+    program: &Program,
+    analysis: &Analysis,
+    options: &TestOptions,
+    engine: &str,
+) -> Result<Value> {
+    match engine {
+        "native" => run_tests(source, program, analysis, options),
+        "reference" => eval::run_tests(source, program, options),
         "both" => {
-            let mut native = run_tests(source, program, analysis, &options)?;
-            let reference = eval::run_tests(source, program, &options)?;
+            let mut native = run_tests(source, program, analysis, options)?;
+            let reference = eval::run_tests(source, program, options)?;
             let a = native["tests"]
                 .as_array()
                 .ok_or("invalid native test report")?;
@@ -506,14 +554,7 @@ fn test_engine(
             Ok(native)
         }
         _ => Err("--engine must be native, reference, or both".into()),
-    }?;
-    if !analysis.holes.is_empty() && report.get("holes").is_none() {
-        report["holes"] = json!(analysis.holes);
     }
-    if let Some(selection) = selection {
-        report["selection"] = selection.report;
-    }
-    Ok(report)
 }
 fn option(args: &[String], name: &str) -> Result<Option<String>> {
     if let Some(i) = args.iter().position(|a| a == name) {
@@ -544,6 +585,7 @@ fn test_options(args: &[String]) -> Result<TestOptions> {
         input: option(args, "--input")?
             .map(|s| serde_json::from_str(&s).map_err(|e| format!("invalid --input JSON: {e}")))
             .transpose()?,
+        incremental: args.iter().any(|a| a == "--incremental"),
         trace: args.iter().any(|arg| arg == "--trace"),
         shrink: !args.iter().any(|a| a == "--no-shrink"),
         memory_mib: numeric(args, "--memory-mib", 256)?,
@@ -804,7 +846,7 @@ fn review(source: &str, program: &Program, args: &[String]) -> Result<Value> {
 }
 fn usage() {
     terminal::document(
-        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
+        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
     );
 }
 fn execute() -> Result<i32> {
@@ -1027,7 +1069,18 @@ fn execute() -> Result<i32> {
                     return Err("binary and emitted C outputs must be distinct".into());
                 }
             }
-            compile(&program, &analysis, false, &output, emit_c.as_deref())?;
+            let incremental = if args.iter().any(|a| a == "--incremental") {
+                Some(cache::compile(
+                    &program,
+                    &analysis,
+                    false,
+                    &output,
+                    emit_c.as_deref(),
+                )?)
+            } else {
+                compile(&program, &analysis, false, &output, emit_c.as_deref())?;
+                None
+            };
             if command == "run" {
                 progress.finish();
                 let status = Command::new(fs::canonicalize(&output).map_err(|e| e.to_string())?)
@@ -1036,7 +1089,11 @@ fn execute() -> Result<i32> {
                     .map_err(|e| e.to_string())?;
                 return Ok(status.code().unwrap_or(1));
             }
-            json!({"status":"BUILT","revision":revision(source),"binary":output,"backend":"C11 → system native compiler","contracts":"ENFORCED"})
+            let mut result = json!({"status":"BUILT","revision":revision(source),"binary":output,"backend":"C11 → system native compiler","contracts":"ENFORCED"});
+            if let Some(build) = incremental {
+                result["build"] = build;
+            }
+            result
         }
         "test" => test_engine(source, &program, &analysis, &args)?,
         "edit" => {

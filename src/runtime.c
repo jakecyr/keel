@@ -17,11 +17,27 @@
 #include <fcntl.h>
 #include <poll.h>
 
+#if defined(KEEL_UNIT) || defined(KEEL_DRIVER)
+#define K_LINK
+#else
+#define K_LINK static
+#endif
+/* Split compilation defines shared state in the driver only. */
+#if defined(KEEL_UNIT)
+#define K_GLOBAL extern
+#define K_INIT(value)
+#elif defined(KEEL_DRIVER)
+#define K_GLOBAL
+#define K_INIT(value) = value
+#else
+#define K_GLOBAL static
+#define K_INIT(value) = value
+#endif
 typedef struct { const char *ptr; size_t len; bool owned; } KText;
-static bool k_has_value = false;
-static int64_t k_case_value = 0;
-static const char *k_net_permission = NULL;
-static bool k_stdout_permission = false;
+K_GLOBAL bool k_has_value K_INIT(false);
+K_GLOBAL int64_t k_case_value K_INIT(0);
+K_GLOBAL const char *k_net_permission K_INIT(NULL);
+K_GLOBAL bool k_stdout_permission K_INIT(false);
 static void k_fail(const char *kind, size_t offset) {
     fprintf(stderr, "{\"kind\":\"%s\",\"offset\":%zu,\"has_value\":%s,\"value\":%" PRId64 "}\n", kind, offset, k_has_value ? "true" : "false", k_case_value);
     exit(strcmp(kind, "hole_reached") == 0 ? 3 : 1);

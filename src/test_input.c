@@ -1,7 +1,7 @@
 /* Host generated property batches are bounded and validated against each
    declaration before they are sent to this isolated worker. */
-static uint64_t k_reached;
-static FILE *k_inputs;
+K_GLOBAL uint64_t k_reached;
+K_GLOBAL FILE *k_inputs;
 static int64_t k_next_input(void) {
     int64_t n;
     if (!k_inputs || fread(&n, sizeof(n), 1, k_inputs) != 1) k_fail("invalid_batch", 0);

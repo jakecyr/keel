@@ -42,7 +42,12 @@ pub struct Selection {
 
 /// Keep the union of the selected tests' dependencies. In particular, an
 /// unrelated host adapter must not introduce a pkg-config dependency here.
-fn subset(program: &Program, analysis: &Analysis, names: Names, mut report: Value) -> Selection {
+pub(crate) fn subset(
+    program: &Program,
+    analysis: &Analysis,
+    names: Names,
+    mut report: Value,
+) -> Selection {
     let tests: Vec<Test> = program
         .tests
         .iter()
