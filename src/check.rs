@@ -55,6 +55,7 @@ pub fn builtin(name: &str) -> Option<Signature> {
             ResultIntText,
             vec!["process.exec".into()],
         ),
+        "test.advance_clock" => (vec![(Int, Value)], Unit, vec!["test.clock".into()]),
         "clock.millis" => (vec![], Int, vec!["clock.read".into()]),
         "env.get" => (vec![(Text, Read)], ResultTextText, vec!["env.read".into()]),
         "http.get" => (
@@ -129,6 +130,40 @@ pub struct Hole {
 pub struct Analysis {
     pub holes: Vec<Hole>,
     pub calls: BTreeMap<String, BTreeSet<String>>,
+    pub reused_declarations: usize,
+}
+
+pub struct Previous<'a> {
+    pub source: &'a str,
+    pub program: &'a Program,
+    pub analysis: &'a Analysis,
+}
+
+impl Previous<'_> {
+    // Bodies are checked against declared signatures, never inferred facts
+    // about a callee's implementation. Require identical headers (including
+    // contracts) in order. Holes carry absolute offsets, so don't reuse them.
+    fn compatible(&self, source: &str, program: &Program) -> bool {
+        self.analysis.holes.is_empty()
+            && self.program.functions.len() == program.functions.len()
+            && self
+                .program
+                .functions
+                .iter()
+                .zip(&program.functions)
+                .all(|(old, new)| {
+                    self.source[old.start..old.body_start] == source[new.start..new.body_start]
+                })
+    }
+}
+
+impl Analysis {
+    fn reuse(&mut self, previous: &Analysis, name: &str) {
+        if let Some(calls) = previous.calls.get(name) {
+            self.calls.insert(name.to_owned(), calls.clone());
+        }
+        self.reused_declarations += 1;
+    }
 }
 #[derive(Clone)]
 struct Binding {
@@ -138,7 +173,8 @@ struct Binding {
     moved: bool,
 }
 type Env = BTreeMap<String, Binding>;
-pub fn check(source: &str, program: &Program) -> DResult<Analysis> {
+pub fn check(source: &str, program: &Program, previous: Option<Previous<'_>>) -> DResult<Analysis> {
+    let previous = previous.filter(|old| old.compatible(source, program));
     let mut signatures = BTreeMap::new();
     for f in &program.functions {
         if [
@@ -214,7 +250,14 @@ pub fn check(source: &str, program: &Program) -> DResult<Analysis> {
         reads: BTreeSet::new(),
         edits: BTreeSet::new(),
     };
-    for f in &program.functions {
+    for (index, f) in program.functions.iter().enumerate() {
+        if let Some(old) = &previous {
+            let prior = &old.program.functions[index];
+            if old.source[prior.body_start..prior.end] == source[f.body_start..f.end] {
+                c.analysis.reuse(old.analysis, &f.name);
+                continue;
+            }
+        }
         c.function = f.name.clone();
         c.effects = f.effects.clone();
         c.result = f.result;
@@ -269,12 +312,24 @@ pub fn check(source: &str, program: &Program) -> DResult<Analysis> {
     }
     c.in_test = true;
     let mut names = BTreeSet::new();
-    for test in &program.tests {
+    for (index, test) in program.tests.iter().enumerate() {
         if !names.insert(&test.name) {
             return c.err(test.at, "duplicate_name", "duplicate test name");
         }
         c.function = format!("test:{}", test.name);
+        if let Some(old) = &previous
+            && let Some(prior) = old.program.tests.get(index)
+            && old.source[prior.at..prior.end] == source[test.at..test.end]
+        {
+            c.analysis.reuse(old.analysis, &c.function);
+            continue;
+        }
         c.effects.clear();
+        if test.clock_start_ms.is_some() {
+            // Only a test fixture can introduce test.clock. It cannot be
+            // declared by an application function, including a clock reader.
+            c.effects.extend(["clock.read".into(), "test.clock".into()]);
+        }
         c.result = Type::Unit;
         let mut env = Env::new();
         if let Some((name, _, _)) = &test.generator {
@@ -335,6 +390,9 @@ impl Checker<'_> {
     fn effects(&self, at: usize, required: &[String]) -> DResult<()> {
         for effect in required {
             if self.in_contract || !self.effects.contains(effect) {
+                if effect == "test.clock" || (self.in_test && effect == "clock.read") {
+                    return self.err(at, "effect_not_allowed", "use 'with clock(0)' on a test or property for a simulated clock; only the test body can advance it");
+                }
                 return self.err(at, "effect_not_allowed", format!("'{effect}' is not permitted in {}; declare it in the caller's effects boundary", self.function));
             }
         }

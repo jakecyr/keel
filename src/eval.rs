@@ -93,6 +93,7 @@ struct Evaluator<'a> {
     depth: usize,
     expression_depth: usize,
     allocated: usize,
+    clock_ms: Option<i64>,
 }
 impl Evaluator<'_> {
     fn tick(&mut self, at: usize) -> EResult<()> {
@@ -395,6 +396,22 @@ impl Evaluator<'_> {
             self.account(output.len().saturating_mul(8))?;
             return Ok(Val::List(output));
         }
+        if let Some(now) = self.clock_ms {
+            if name == "clock.millis" {
+                return Ok(Val::Int(now));
+            }
+            if name == "test.advance_clock" {
+                let delta = self.expr(&args[0], env)?.integer()?;
+                if delta < 0 {
+                    return Err(Fault::failed("negative_clock_advance", at));
+                }
+                self.clock_ms = Some(
+                    now.checked_add(delta)
+                        .ok_or_else(|| Fault::failed("overflow", at))?,
+                );
+                return Ok(Val::Unit);
+            }
+        }
         if let Some(signature) = crate::check::builtin(name)
             && let Some(effect) = signature.effects.first()
             && effect != "io.stdout"
@@ -407,7 +424,7 @@ impl Evaluator<'_> {
                     "fs.read" => "permission_denied_fs",
                     "fs.write" => "permission_denied_write",
                     "process.exec" => "permission_denied_exec",
-                    "clock.read" => "permission_denied_clock",
+                    "clock.read" | "test.clock" => "permission_denied_clock",
                     "env.read" => "permission_denied_env",
                     _ => "permission_denied_connect",
                 },
@@ -651,6 +668,7 @@ pub fn run_case(
         depth: 0,
         expression_depth: 0,
         allocated: 0,
+        clock_ms: test.clock_start_ms,
     };
     let mut env = Env::new();
     if let Some((name, min, max)) = &test.generator {
@@ -692,21 +710,9 @@ pub fn run_tests(
     program: &Program,
     options: &crate::TestOptions,
 ) -> Result<Value, String> {
-    let selected: Vec<_> = program
-        .tests
-        .iter()
-        .enumerate()
-        .filter(|(_, test)| {
-            options.filter.as_ref().is_none_or(|filter| {
-                if program.tests.iter().any(|t| &t.name == filter) {
-                    &test.name == filter
-                } else {
-                    test.name.contains(filter)
-                }
-            })
-        })
-        .collect();
-    if options.replay.is_some() && (selected.len() != 1 || selected[0].1.generator.is_none()) {
+    if options.replay.is_some()
+        && (program.tests.len() != 1 || program.tests[0].generator.is_none())
+    {
         return Err(
             "--value replay must select exactly one property; use --filter with its full name"
                 .into(),
@@ -714,7 +720,7 @@ pub fn run_tests(
     }
     let deadline = Instant::now() + Duration::from_millis(options.budget_ms);
     let mut tests = Vec::new();
-    for (index, test) in selected {
+    for (index, test) in program.tests.iter().enumerate() {
         if let (Some(value), Some((_, min, max))) = (options.replay, &test.generator)
             && (value < *min || value > *max)
         {
@@ -817,6 +823,9 @@ pub fn run_tests(
             .as_ref()
             .map_or("TESTED", |f| f["status"].as_str().unwrap_or("FAILED"));
         let mut result = json!({"name":test.name,"status":status,"cases":cases,"seed":options.seed,"case_count_is_budget":status!="TESTED"});
+        if let Some(start) = test.clock_start_ms {
+            result["clock_start_ms"] = json!(start);
+        }
         if let Some(mut failure) = failure {
             let at = failure["offset"].as_u64().unwrap_or(0) as usize;
             let location = crate::syntax::Diagnostic::new(source, at, "", "");
@@ -855,7 +864,6 @@ mod tests {
             cases: 100,
             seed: 42,
             timeout_ms: 2000,
-            filter: None,
             replay: None,
             shrink: true,
             memory_mib: 256,

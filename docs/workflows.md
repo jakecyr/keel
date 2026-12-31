@@ -18,6 +18,12 @@ keel build . -o build/hello
 
 The `.` is optional: project commands default to the current directory. Each command also accepts a single `.keel` file or another project path. Add `--json` for structured diagnostics. Use `keel fmt --check` and `keel lint --deny-warnings` in CI.
 
+During an edit to the starter project, `keel inspect --symbol greet --json` lists
+the tests that reach `greet`. Run them with `keel test --affected-by greet --engine reference --json`.
+For several edits use `keel test --since ../baseline --engine both --json` with
+a saved project or source file. Finish with the full suite. See
+[focused validation](agent-protocol.md#focused-validation).
+
 Property-test budgets and replay are explicit:
 
 ```sh

@@ -952,3 +952,144 @@ fn all_application_examples_check_test_both_engines_and_build_offline() {
         assert_eq!(api["name"], name);
     }
 }
+
+#[test]
+fn affected_tests_follow_contracts_recursion_and_workers_in_both_engines() {
+    let work = Workspace::new();
+    let source = r#"
+        fn permitted(n: Int) -> Bool { return n >= 0 }
+        fn step(n: Int) -> Int requires permitted(n) {
+            if n == 0 { return 0 }
+            return bounce(n - 1) + 1
+        }
+        fn bounce(n: Int) -> Int { return step(n) }
+        fn unused() -> Int { return hole("later") }
+        test "unrelated" { assert false }
+        test "map" { assert parallel.map([0, 1], bounce) == [0, 1] }
+        property "test:direct" (n in gen.int(min: 0, max: 3)) { assert step(n) == n }
+    "#;
+    work.write("app.keel", source);
+    let info = work.json(
+        &[
+            "agent",
+            "context",
+            "app.keel",
+            "--symbol",
+            "permitted",
+            "--json",
+        ],
+        true,
+    );
+    assert_eq!(
+        info["context"]["affected_tests"],
+        json!(["map", "test:direct"])
+    );
+    let result = work.json(
+        &[
+            "test",
+            "app.keel",
+            "--affected-by",
+            "permitted",
+            "--engine",
+            "both",
+            "--json",
+        ],
+        true,
+    );
+    assert_eq!(result["selection"]["selected"], 2);
+    assert_eq!(result["selection"]["omitted"], 1);
+    assert_eq!(result["holes"][0]["id"], "later");
+    assert_eq!(result["revision"], info["context"]["revision"]);
+    assert_eq!(result["differential"]["status"], "TESTED");
+    assert_eq!(result["tests"][0]["name"], "map");
+    assert_eq!(result["tests"][1]["name"], "test:direct");
+    let empty = work.json(
+        &[
+            "test",
+            "app.keel",
+            "--affected-by",
+            "unused",
+            "--engine",
+            "both",
+            "--json",
+        ],
+        false,
+    );
+    assert_eq!(empty["status"], "UNKNOWN");
+    assert_eq!(empty["differential"]["status"], "UNKNOWN");
+    assert_eq!(empty["selection"]["selected"], 0);
+    let full = work.json(&["test", "app.keel", "--engine", "both", "--json"], false);
+    assert_eq!(full["status"], "FAILED");
+    assert_eq!(full["tests"][0]["name"], "unrelated");
+    for args in [
+        vec!["--affected-by", "missing"],
+        vec!["--affected-by", "step", "--filter", "map"],
+        vec!["--since", "app.keel", "--affected-by", "step"],
+    ] {
+        let mut flags = vec!["test", "app.keel", "--json"];
+        flags.extend(args);
+        assert_eq!(work.json(&flags, false)["kind"], "tool_error");
+    }
+    work.write("bad.keel", &format!("{source} fn broken() {{ assert 0 }}"));
+    assert_eq!(
+        work.json(
+            &["test", "bad.keel", "--affected-by", "step", "--json"],
+            false
+        )["diagnostics"][0]["kind"],
+        "type_mismatch"
+    );
+}
+
+#[test]
+fn since_compares_checked_projects_including_changed_and_removed_tests() {
+    let work = Workspace::new();
+    for dir in ["before", "now"] {
+        work.json(&["init", dir, "--json"], true);
+        work.write(
+            &format!("{dir}/src/main.keel"),
+            "fn leaf() -> Int { return 1 } fn call() -> Int { return leaf() }",
+        );
+    }
+    let suite = r#"test "stable" { assert true }
+        test "indirect" { assert call() == 1 }
+        property "bounds" (n in gen.int(min: 0, max: 1)) { assert n >= 0 }
+        test "deleted" { assert true }"#;
+    work.write("before/tests/acceptance.keel", suite);
+    work.write(
+        "now/src/main.keel",
+        "fn leaf() -> Int ensures result == 2 { return 2 } fn call() -> Int { return leaf() }",
+    );
+    work.write(
+        "now/tests/acceptance.keel",
+        &suite
+            .replace("deleted", "added")
+            .replace("max: 1", "max: 2"),
+    );
+    let report = work.json(
+        &[
+            "test", "now", "--since", "before", "--engine", "both", "--json",
+        ],
+        false,
+    );
+    assert_eq!(report["status"], "FAILED");
+    assert_eq!(report["selection"]["total"], 4);
+    assert_eq!(report["selection"]["selected"], 3);
+    assert_eq!(report["selection"]["changed_functions"], json!(["leaf"]));
+    assert_eq!(
+        report["selection"]["changed_tests"],
+        json!(["bounds", "added"])
+    );
+    assert_eq!(report["selection"]["removed_tests"], json!(["deleted"]));
+    assert_eq!(report["selection"]["test_declarations_changed"], true);
+    assert_eq!(report["tests"][0]["name"], "indirect");
+    assert_eq!(report["tests"][0]["failure"]["line"], 2);
+    assert_eq!(report["differential"]["mismatches"], json!([]));
+    let same = work.json(&["test", "now", "--since", "now", "--json"], false);
+    assert_eq!(same["status"], "UNKNOWN");
+    assert_eq!(same["selection"]["omitted"], 4);
+    work.write("bad.keel", "fn broken() { assert 0 }");
+    assert_eq!(
+        work.json(&["test", "now", "--since", "bad.keel", "--json"], false)["kind"],
+        "tool_error"
+    );
+}

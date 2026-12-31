@@ -1,0 +1,363 @@
+{
+  "agent_cost": "UNKNOWN",
+  "arch": "arm64",
+  "cc": "Apple clang version 21.0.0 (clang-2100.5.3.3)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "compiler_sha256": {
+    "after": "3081c17c159a04000773a8b784513e8e1c515402327e999038522cb332d6e159",
+    "before": "25fac47c87a1ab1ea89ce5ef1f0a417744cd6f2aba14a601dc5d2f3a1ab0bc87"
+  },
+  "cpu": "Apple M5 Pro",
+  "cpu_count": 15,
+  "git_base": "6f00378bcc818db655013c9524c93ad38d10f719",
+  "git_status": "M LANGUAGE.md\n M README.md\n M benchmarks/README.md\n M benchmarks/measure.py\n M docs/agent-language.md\n M docs/agent-protocol.md\n M docs/architecture.md\n M docs/design-status.json\n M docs/language.md\n M docs/release-gaps.md\n M docs/stdlib.md\n M docs/workflows.md\n M editors/vscode/syntaxes/keel.tmLanguage.json\n M src/agent.rs\n M src/check.rs\n M src/cli.rs\n M src/eval.rs\n M src/feature_tests.rs\n M src/main.rs\n M src/native.rs\n M src/process_runtime.c\n M src/process_runtime_tests.rs\n M src/runtime.c\n M src/service.rs\n M src/syntax.rs\n M src/tests.rs\n M src/tooling_tests.rs\n M tests/e2e.rs\n?? benchmarks/feedback.py\n?? benchmarks/test_feedback.py\n?? src/impact.rs",
+  "kind": "scripted Keel feedback and runtime comparison",
+  "list_size_trials_modulus": {
+    "early": [
+      16385,
+      20000000,
+      4
+    ],
+    "large": [
+      16385,
+      32770,
+      32770
+    ],
+    "small": [
+      8,
+      20000000,
+      16
+    ]
+  },
+  "measure_sha256": "49998b84d0d4d3b9d30ad15754d4bfb9e078a0fccfc82f69ee9a79e131b8eabd",
+  "native_flags": "-std=c11 -O2 -g",
+  "order_seed": 42,
+  "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "properties": 200,
+  "python": "3.15.2",
+  "repeats": 11,
+  "runs_ms": {
+    "affected_after": [
+      147.3357,
+      135.4663,
+      132.7035,
+      133.0596,
+      131.138,
+      132.8888,
+      126.3135,
+      134.7312,
+      135.5563,
+      129.4124,
+      141.4752
+    ],
+    "early_after": [
+      13.0697,
+      13.29,
+      14.7631,
+      14.8265,
+      13.2193,
+      15.1095,
+      14.3391,
+      13.76,
+      13.6647,
+      13.5566,
+      13.9536
+    ],
+    "early_before": [
+      19.0352,
+      20.8095,
+      18.563,
+      15.3088,
+      19.053,
+      16.8621,
+      17.539,
+      18.6422,
+      16.3816,
+      17.4721,
+      20.9337
+    ],
+    "filter_after": [
+      131.7065,
+      128.9513,
+      130.1993,
+      133.6836,
+      132.2515,
+      134.9814,
+      132.4434,
+      128.1138,
+      134.3452,
+      131.46,
+      132.7196
+    ],
+    "filter_before": [
+      724.191,
+      723.7229,
+      723.0745,
+      729.9542,
+      721.0975,
+      773.0872,
+      728.4085,
+      724.8335,
+      727.6593,
+      736.8577,
+      727.7797
+    ],
+    "large_after": [
+      32.3872,
+      28.1611,
+      27.3685,
+      31.4724,
+      31.1291,
+      32.6219,
+      32.6427,
+      32.156,
+      32.3737,
+      31.8878,
+      33.0817
+    ],
+    "large_before": [
+      98.59,
+      99.018,
+      94.1772,
+      92.9291,
+      94.1093,
+      96.1436,
+      93.0764,
+      92.9105,
+      93.9856,
+      94.6466,
+      97.4882
+    ],
+    "service_edit_after": [
+      2.4052,
+      2.8007,
+      2.4676,
+      2.4349,
+      2.3921,
+      2.4167,
+      2.3531,
+      2.5695,
+      2.655,
+      2.3452,
+      2.3952,
+      2.3976,
+      2.7871,
+      2.6378,
+      2.4458,
+      2.5635,
+      2.4569,
+      2.3606,
+      2.3745,
+      2.3737,
+      2.3688,
+      2.5384
+    ],
+    "service_edit_before": [
+      2.9279,
+      3.1507,
+      3.1253,
+      3.0122,
+      2.9683,
+      2.9715,
+      2.9356,
+      3.096,
+      2.9247,
+      2.9132,
+      2.8869,
+      2.9246,
+      3.1313,
+      3.0856,
+      2.9617,
+      2.9523,
+      2.9635,
+      2.9468,
+      2.9106,
+      2.9326,
+      2.8945,
+      2.9699
+    ],
+    "since_after": [
+      130.8991,
+      129.7622,
+      139.5509,
+      136.6412,
+      136.4126,
+      129.6323,
+      122.7745,
+      133.4208,
+      135.5855,
+      128.6044,
+      140.4211
+    ],
+    "small_after": [
+      9.3267,
+      10.7655,
+      8.5488,
+      10.5058,
+      10.8264,
+      11.5442,
+      8.582,
+      9.7515,
+      11.364,
+      11.9121,
+      9.6382
+    ],
+    "small_before": [
+      10.9718,
+      10.1576,
+      11.6787,
+      9.0719,
+      10.8758,
+      9.99,
+      10.0114,
+      10.8241,
+      10.5656,
+      10.6447,
+      11.0097
+    ]
+  },
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew)",
+  "scope": "One warm-up per CLI/runtime command. Fresh processes, OS cache uncontrolled. Service uses separate processes with an initial check and exact hits before body edits. All observations must pass.",
+  "script_sha256": "85d4d38cda4e74cf672cf9749202690c686d84dbe64343727269f610370788a7",
+  "service_declarations": 2500,
+  "service_stats": {
+    "after": [
+      {
+        "cache_entries": 2,
+        "cache_estimated_bytes": 51940096,
+        "cache_limit_bytes": 67108864,
+        "hits": 11,
+        "incrementality": "whole-source parse; reuse unchanged declaration checks with identical function headers",
+        "misses": 12,
+        "reused_declarations": 27500
+      },
+      {
+        "cache_entries": 2,
+        "cache_estimated_bytes": 51940096,
+        "cache_limit_bytes": 67108864,
+        "hits": 11,
+        "incrementality": "whole-source parse; reuse unchanged declaration checks with identical function headers",
+        "misses": 12,
+        "reused_declarations": 27500
+      }
+    ],
+    "before": [
+      {
+        "cache_entries": 2,
+        "cache_estimated_bytes": 51940096,
+        "cache_limit_bytes": 67108864,
+        "hits": 11,
+        "incrementality": "whole-source snapshots; no declaration-level invalidation yet",
+        "misses": 12
+      },
+      {
+        "cache_entries": 2,
+        "cache_estimated_bytes": 51940096,
+        "cache_limit_bytes": 67108864,
+        "hits": 11,
+        "incrementality": "whole-source snapshots; no declaration-level invalidation yet",
+        "misses": 12
+      }
+    ]
+  },
+  "source_sha256": {
+    "base.keel": "9ad7dcfe7a2ca281f207ae2483c0cedb28792352472b05acabd12128df248f9c",
+    "early.keel": "a64d8785de04c0f83c9e3240e24cfe53218c7f8502c38f9bcfd21e2bfed39665",
+    "edit_0": "2e33b9e977b17196a28f1c5063c2427e77191c5ff6746db80ce3f45d74a236a4",
+    "edit_1": "8eca0dff8062cfb821eaf70bfdd2a948cb34d99f7f104c4b6cb6270835e149fe",
+    "edit_10": "2de36ae23dc709ed6468c50bce2fc3fe162e989fffa320689fe72334c07aec2b",
+    "edit_11": "0dad5facb2c1a88fb69488b116dcaf05b2f5e9b8babebc8154b4a185bd6992fe",
+    "edit_2": "d9f02cc869bef400d4f7f1dc59f8f59b42841454f39b5833f0816c8f0f01f742",
+    "edit_3": "7e7f4c9d24d550b33eeaf5a13ca297143de03d959417d82d16b0f7eade35a2c8",
+    "edit_4": "2ad40a3563efeb574890367f92f2689a188083862d9f6801fe4042d8940ad0fe",
+    "edit_5": "c35e68158e428433799573a3f0d07ca2a93e2d64d8a4fdd92f4e7b1c4bc9cf12",
+    "edit_6": "5e37978b2ae77d27127dc75e7bf9710c52fc098548031fc24bc2b84e00bea33b",
+    "edit_7": "a17cc19f7bb88756cdd0e72d6e0f3f4176835f919ab9351adb7dc2d95708ec8a",
+    "edit_8": "9c6d98db4d758aebbac13e7ce4125d739130f85fc4d3b2c46cfec318182cdc75",
+    "edit_9": "857cbc3651a4ac654aea86bc20cf0e0987a6b7213bcf1058128dbdebb441d122",
+    "large.keel": "c5cce481e45cf5f34af407a6bd65d77c7492acda337e8b22799d4ff77de6c1c2",
+    "small.keel": "607de5870fe4cd5c1ff5d484f9494419c03275ecf0fdf5946fc56bbe140f318b"
+  },
+  "summary_ms": {
+    "affected_after": {
+      "p50": 133.0596,
+      "p95": 147.3357
+    },
+    "early_after": {
+      "p50": 13.76,
+      "p95": 15.1095
+    },
+    "early_before": {
+      "p50": 18.563,
+      "p95": 20.9337
+    },
+    "filter_after": {
+      "p50": 132.2515,
+      "p95": 134.9814
+    },
+    "filter_before": {
+      "p50": 727.6593,
+      "p95": 773.0872
+    },
+    "large_after": {
+      "p50": 32.156,
+      "p95": 33.0817
+    },
+    "large_before": {
+      "p50": 94.1772,
+      "p95": 99.018
+    },
+    "service_edit_after": {
+      "p50": 2.4258,
+      "p95": 2.7871
+    },
+    "service_edit_before": {
+      "p50": 2.957,
+      "p95": 3.1313
+    },
+    "since_after": {
+      "p50": 133.4208,
+      "p95": 140.4211
+    },
+    "small_after": {
+      "p50": 10.5058,
+      "p95": 11.9121
+    },
+    "small_before": {
+      "p50": 10.6447,
+      "p95": 11.6787
+    }
+  },
+  "utc": "2026-12-31T03:16:01Z",
+  "warmup_ms": {
+    "affected_after": [
+      139.441
+    ],
+    "early_after": [
+      74.1543
+    ],
+    "early_before": [
+      65.1589
+    ],
+    "filter_after": [
+      136.1258
+    ],
+    "filter_before": [
+      727.3871
+    ],
+    "large_after": [
+      76.3612
+    ],
+    "large_before": [
+      148.5085
+    ],
+    "since_after": [
+      132.191
+    ],
+    "small_after": [
+      60.7775
+    ],
+    "small_before": [
+      53.564
+    ]
+  }
+}

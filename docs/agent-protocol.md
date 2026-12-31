@@ -16,6 +16,34 @@ keel api list.get --json
 
 `agent spec` is read-only. Topics `language`, `collections`, and `protocol` select the embedded references. `agent commands` provides machine-readable command purposes. There is no model provider dependency.
 
+## Focused validation
+
+`keel inspect . --symbol NAME --json` and the corresponding agent context
+return `affected_tests`. These are all tests that can reach the named function
+through calls, including contracts and named workers. The graph includes paths
+that might never execute for a particular input.
+
+- `keel test . --affected-by NAME --engine reference --json` quickly runs that subset.
+- `keel test . --since ../baseline --engine both --json` compares against a
+  previous source file or project directory. Both snapshots must check. Keel
+  compares complete declarations by name and source text, including headers,
+  contracts, properties and their generator bounds. It selects new or changed
+  tests and tests reaching any new or changed function. Removed declarations
+  are listed separately. A baseline is a path, not a Git ref or a passing run.
+- `--filter TEXT` selects an exact test name first, then substring matches if
+  there is no exact match. Choose one selector per run.
+
+The whole current source is checked first. Both engines run the same selection
+in source order. The native compiler emits only selected tests and their
+transitive function dependencies. Diagnostics use the full source revision.
+`selection` gives the mode and selected, omitted and total test counts.
+An empty selection is UNKNOWN and exits nonzero. Review acceptance changes
+separately, including changes to helper functions. No results are carried
+forward from the baseline. A focused pass says nothing about omitted tests,
+external changes or other seeds. Finish with `keel test . --engine both --json`.
+The edit request mode `affected_checks_and_tests` still requires the full
+native suite.
+
 ## Persistent service
 
 Run `keel serve --max-cache-mib 64`. Send one JSON object per line; stdout returns one JSON response per line. Diagnostics and normal results are under `result`; invalid protocol requests use `error`. IDs are echoed. Example requests:
@@ -31,7 +59,13 @@ Run `keel serve --max-cache-mib 64`. Send one JSON object per line; stdout retur
 
 Methods are `check`, `inspect`, `test`, `lint`, `format`, `stats`, and `shutdown`. Provide either `path` or `source`, never both. A path may be a file, a project directory, or `keel.json`. `args` contains the corresponding CLI options. Service `format` returns formatted source without writing. Structural writes use the revision-bound CLI edit operation.
 
-The service caches exact-source snapshots; text edits are cache misses. Cache byte accounting is conservative estimation, not an OS memory reservation. `stats` reports hits, misses, estimated bytes, and entry count. Inputs are limited to 4 MiB of source and 8 MiB per JSON line. Tests execute with per-worker and suite time budgets; Linux workers also enforce the configured address-space limit. Platform limitations are reported.
+The service caches exact-source snapshots. On a miss, Keel parses the full
+source and rebuilds signatures. If the last cached snapshot checked without
+holes and all function headers match in order, Keel reuses the checks and call
+edges of byte-identical declarations at corresponding positions. It always
+checks edited bodies. `stats.reused_declarations` counts reused checks on
+successful misses, separately from exact snapshot hits. Tests always execute
+afresh. Cache byte accounting is conservative estimation, not an OS memory reservation. `stats` reports hits, misses, estimated bytes, and entry count. Inputs are limited to 4 MiB of source and 8 MiB per JSON line. Tests execute with per-worker and suite time budgets; Linux workers also enforce the configured address-space limit. Platform limitations are reported.
 
 ## Project initialization
 

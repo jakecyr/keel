@@ -18,8 +18,9 @@ UTF-8 Keel source
 
 Canonical repository state is source. A CLI invocation derives the parsed AST,
 call graph, and hole context from its source snapshot. The persistent service can
-reuse checked whole-source snapshots; there is no second editable semantic
-database. The compiler is written in Rust. Generated applications use a C host
+reuse checked snapshots and individual declaration checks. Source files
+remain the only editable representation. The compiler is written in Rust.
+Generated applications use a C host
 runtime and platform libraries, with no Rust or compiler runtime dependency.
 
 An independent Rust reference evaluator executes checked tests without native
@@ -35,6 +36,7 @@ the selected cases; it does not prove semantic equivalence for all programs.
 | `src/http_app.c` | Sequential localhost API/static-file host, bounded request framing, root-relative binary asset serving, same-origin checks |
 | `src/process_runtime.c` | Atomic text writes, monotonic clock, exact executable grants, bounded calls and owned background process groups |
 | `src/stdlib.c`, `src/stdlib.rs` | Bounded native adapters and independent pure parsing reference implementations; see [standard library](stdlib.md) |
+| `src/impact.rs` | Test selection by name, function reachability or baseline changes, plus dependency selection for focused execution |
 | `src/eval.rs` | Bounded reference evaluation, deterministic properties, shrinking, replay, differential regression tests |
 | `src/main.rs` | CLI protocol, compiler invocation, bounded test workers, replay/shrinking, revision-bound edits, inspection/review |
 | `src/project.rs`, `src/files.rs` | Explicit project composition, initialization, acceptance-file policy, bounded reads, path protection, atomic writes and edit locks |
@@ -87,8 +89,13 @@ comments. It is not a full canonical syntax printer. `lint` reports unused
 bindings and declared effects; it is advisory unless `--deny-warnings` is used.
 `serve` provides check/inspect/test/lint/format requests and cache statistics over
 JSON lines. Its least-recently-used cache is limited by estimated snapshot bytes,
-not an enforced total process-memory budget. Text edits cause whole-source cache
-misses; there is no declaration-level incremental invalidation yet.
+not an enforced total process-memory budget. A cache miss still reparses
+the source and rebuilds signatures.
+For a hole-free prior snapshot with byte-identical ordered function headers,
+unchanged bodies and tests can reuse their successful checks and call edges.
+This works because checking a caller depends only on declared signatures.
+Changed bodies are checked against the complete set of signatures. Native
+artifacts and test outcomes are never reused.
 
 The interface makes protected changes difficult to make accidentally. It cannot secure acceptance criteria against an agent with arbitrary filesystem access. Deployment needs a separate trusted acceptance-test store, launcher policy, and external evaluator.
 
@@ -138,13 +145,14 @@ There is no tracing recorder. Diagnostics record kind, source offset, and intege
 2. Add nominal records, user-defined tagged unions, general simple generics,
    propagation, field-sensitive moves, and generic collection generators/shrinkers.
    Keep borrowed storage nonescaping; retain explicit clones and mutable loans.
-3. Add declaration-level dependency queries and native caches, measured memory
+3. Add incremental parsing, signature-aware invalidation and native caches, measured memory
    accounting, and a Cranelift backend with checked arithmetic/cleanup parity.
 4. Extend formatting, revision-scoped expression edits, rebasing, module support,
-   external acceptance ownership, atomic multi-file edits, and affected-test
-   selection. Existing manifest composition is a shared namespace, not modules.
-5. Introduce typed capability values, deployment binding, controlled-world clock,
-   storage/random/network substitution, state-machine generators, and fault replay.
+   external acceptance ownership and atomic multi-file edits. Extend the
+   opt-in affected-test selectors to verified reuse of prior passing evidence.
+   Manifest composition still uses a shared namespace.
+5. Introduce typed capability values, deployment binding, storage/random/network
+   substitution beyond the simulated test clock, state-machine generators, and fault replay.
 6. Extend scoped pure integer parallel maps to general structured concurrency, bounded channels, cancellation, explicit shared
    immutable ownership, and resource/telemetry reports that distinguish proven,
    estimated, observed, and unknown behavior.
@@ -158,7 +166,7 @@ General theorem proving, specialized model training, unrestricted metaprogrammin
 
 Use the four original conditions: existing language with conventional tooling; that language with equally strong semantic retrieval/tests; Keel with text edits; Keel with the full protocol. Pin the model, prompts, task corpus, tools, acceptance evaluator, and budgets. Include failures in total inference plus execution cost, divided by accepted changes. Report success rate separately.
 
-Start with concrete HTTP-router changes, exact-deadline cache bugs after a fake-clock host exists, unknown APIs, ownership transfers, and integer boundary fixes. Protect acceptance tests outside the agent's writable tree. Repeat trials and retain attempts, diagnostics, revisions, timing, and acceptance evidence.
+Start with concrete HTTP-router changes, exact-deadline cache bugs using the test clock, unknown APIs, ownership transfers, and integer boundary fixes. Protect acceptance tests outside the agent's writable tree. Repeat trials and retain attempts, diagnostics, revisions, timing, and acceptance evidence.
 
 The [recorded measurements](../benchmarks/results/README.md) cover a specified
 synthetic 10,000-line fixture, with warm feedback, resident-process memory, and

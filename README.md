@@ -53,6 +53,12 @@ Report any failures or incomplete results.
 
 Then tell it what you'd like to build. Keel creates `AGENTS.md` and `CLAUDE.md` for you and includes offline language guides. No Keel-specific plugin is needed—just an agent that can read files and run terminal commands.
 
+During a focused edit in the starter project, `keel inspect --symbol greet --json`
+shows which tests reach `greet`. Run them with `keel test --affected-by greet --engine reference --json`.
+Use `keel test --since ../baseline --engine both --json` for changes across several
+functions. Finish with the complete suite. See [focused validation](docs/agent-protocol.md#focused-validation)
+and [the Blood comparison and local measurements](docs/blood-comparison.md).
+
 ## Terminal output
 
 Keel uses a retro terminal theme with colored status markers, source-linked errors

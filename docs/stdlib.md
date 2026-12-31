@@ -193,7 +193,11 @@ Pass child Keel runtime grants explicitly in argv, and keep generated ability
 binaries separate from workers authorized to read API credentials. Captured
 process output can include private data; do not blindly expose it in a browser.
 
-`clock.millis` requires `clock.read` and `--allow-clock=monotonic`.
+In applications, `clock.millis` requires `clock.read` and `--allow-clock=monotonic`.
+In tests and properties, `with clock(START_MS)` supplies a simulated clock in
+both engines. Only that test body can call `test.advance_clock(delta: Int) -> Unit`.
+The start and delta must be nonnegative. Each case resets time, and overflow traps.
+See [simulated time](language.md#simulated-time).
 `fs.write_text` requires `fs.write` and `--allow-write=PATH`, accepts at most
 1 MiB of Text, uses a 0600 sibling temporary file, and atomically renames it over
 the destination. It does not create parent directories or promise fsync crash

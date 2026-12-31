@@ -130,11 +130,25 @@ pub fn square(value: Int) -> Int
     return value * value
 }
 
+fn expired(deadline: Int) -> Bool effects { clock.read } {
+    return clock.millis() >= deadline
+}
+
+test "expires at the exact deadline" with clock(99) {
+    assert !expired(100)
+    test.advance_clock(1)
+    assert expired(100)
+}
+
 test "square" { assert square(12) == 144 }
 property "nonnegative" (n in gen.int(min: -1000, max: 1000)) {
     assert square(n) >= 0
 }
 ```
+
+Use `with clock(START_MS)` on a test or property to replace clock reads throughout
+its calls. The simulated clock starts fresh for each case. Only the test body
+can advance it, using a nonnegative number of milliseconds. This needs no grant.
 
 Properties currently support one bounded integer generator. Seeds and budgets
 are explicit; failures may be shrunk and replayed. Independent specifications
@@ -181,6 +195,7 @@ not a module or package manager. No dependencies are downloaded during builds.
 keel fmt --check
 keel check
 keel lint --deny-warnings
+keel test --affected-by greet --engine reference --json  # Starter project
 keel test --engine both
 keel build
 ```

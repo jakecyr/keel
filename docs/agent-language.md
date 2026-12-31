@@ -9,7 +9,7 @@ This guide is embedded in the installed compiler. It describes supported syntax,
 1. Read the project's AGENTS.md/CLAUDE.md and approved acceptance criteria.
 2. Run `keel agent context . --symbol NAME --json`; inspect the returned revision, source, dependencies, contracts, and permissions.
 3. Make a small implementation edit. Prefer `keel edit . --request edit.json --json` with the current revision. Ordinary text edits are also supported.
-4. Run `keel fmt . --check`, `keel check . --json`, `keel lint . --json`, and `keel test . --json`.
+4. For quick feedback, use `keel test . --affected-by NAME --engine reference --json` or `--since BASELINE` with a previous file/project. A selection covers only the reported tests. Run `keel fmt . --check`, `keel check . --json`, `keel lint . --json`, and `keel test . --json`.
 5. For semantic changes, use `keel test . --engine both --json` to compare native execution with the bounded reference evaluator. Review the diff and report remaining uncertainty.
 
 Never weaken acceptance assertions, specification helpers, expected outcomes, or generator domains to obtain a pass. Manifest `tests` files are protected from structural edits, including helper functions. Filesystem access is not sandboxed by that policy. Holes, permission failures, timeouts, and incomplete evidence are not successful tests.
@@ -61,6 +61,8 @@ Read/edit argument loans last through later argument evaluation. Compute `let n 
 
 Functions are externally pure unless declaring `io.stdout`, `net.listen`, `net.connect`, `fs.read`, `fs.write`, `env.read`, `process.exec`, or `clock.read` effects. Effects propagate through calls. Runtime authority is separate: use a launcher-controlled policy with `keel run . --policy keel.policy.json` or explicit CLI permission flags. Do not broaden policy without the user's authorization.
 
+For deadline tests, `test "expiry" with clock(99) { test.advance_clock(1) assert clock.millis() == 100 }` supplies simulated time to the test and its callees. A property can add the same clause after the generator. Each case starts fresh. Only the test body can advance time. Functions still declare `clock.read`.
+
 `requires` and `ensures` are pure Boolean runtime checks; `result` denotes the return value. They are ENFORCED when executed, never PROVEN. Specifications should be independent of the implementation being tested. Invalid external input should use typed errors where available.
 
 `hole("name")` needs an expected type (return position, annotated binding, or typed argument). Inspect returns its expected type/bindings/effects. `check` returns INCOMPLETE; builds reject holes; reached holes return BLOCKED.
@@ -81,7 +83,7 @@ Tests return TESTED, FAILED, BLOCKED, or UNKNOWN. TESTED means recorded cases pa
 
 Edits preserve interfaces, contracts, and acceptance files. The run mode above checks the entire candidate and conservatively runs all tests. Multiple body replacements can be supplied in an `edits` array; all targets must share one physical file for an atomic transaction. Stale revisions are rejected; retrieve fresh context and reconsider the change instead of blindly retrying.
 
-`keel serve` exposes a local JSON-lines protocol for repeated check/inspect/test/lint/format requests. It caches whole-source snapshots with an estimated budget, not declaration-level incrementality. See `keel agent spec protocol`. No installed tool reaches the internet to resolve an unknown API.
+`keel serve` exposes a local JSON-lines protocol for repeated check/inspect/test/lint/format requests. It caches snapshots and can reuse checks of unchanged declarations after body edits. See `keel agent spec protocol`. No installed tool reaches the internet to resolve an unknown API.
 
 ## Everyday built-ins
 

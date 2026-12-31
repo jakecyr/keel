@@ -31,7 +31,19 @@ static KResult k_write_text(KText path, KText value) {
   k_drop(&name); k_drop(&temporary);
   return success ? k_ok((int64_t)used) : k_err(K_TEXT("atomic write failed"));
 }
+#ifdef KEEL_TEST_CLOCK
+/* Only user-visible clock reads are simulated. Host timeouts use k_millis. */
+static int64_t k_test_clock_ms = -1;
+static void k_test_advance_clock(int64_t delta, size_t at) {
+  if (k_test_clock_ms < 0) k_fail("permission_denied_clock", 0);
+  if (delta < 0) k_fail("negative_clock_advance", at);
+  k_test_clock_ms = k_add(k_test_clock_ms, delta, at);
+}
+#endif
 static int64_t k_clock_millis(void) {
+#ifdef KEEL_TEST_CLOCK
+  if (k_test_clock_ms >= 0) return k_test_clock_ms;
+#endif
   if (!k_allowed("--allow-clock=", K_TEXT("monotonic"))) k_fail("permission_denied_clock", 0);
   return k_millis();
 }

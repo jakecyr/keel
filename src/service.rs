@@ -18,6 +18,7 @@ pub struct Service {
     bytes: usize,
     hits: u64,
     misses: u64,
+    reused_declarations: u64,
 }
 impl Service {
     pub fn new(max_bytes: usize) -> Self {
@@ -27,6 +28,7 @@ impl Service {
             bytes: 0,
             hits: 0,
             misses: 0,
+            reused_declarations: 0,
         }
     }
     fn snapshot(&mut self, source: String) -> Rc<Snapshot> {
@@ -38,8 +40,20 @@ impl Service {
         }
         self.misses += 1;
         let estimated_bytes = source.len().saturating_mul(128).saturating_add(8192);
+        let previous = self.cache.back().and_then(|snapshot| {
+            let (program, analysis) = snapshot.data.as_ref().ok()?;
+            Some(crate::check::Previous {
+                source: &snapshot.source,
+                program,
+                analysis,
+            })
+        });
+        let data = crate::checked_with_previous(&source, previous);
+        if let Ok((_, analysis)) = &data {
+            self.reused_declarations += analysis.reused_declarations as u64;
+        }
         let snapshot = Rc::new(Snapshot {
-            data: crate::checked(&source),
+            data,
             source,
             estimated_bytes,
         });
@@ -75,7 +89,7 @@ impl Service {
             .ok_or("method must be a string")?;
         if method == "stats" {
             return Ok(
-                json!({"cache_entries":self.cache.len(),"cache_estimated_bytes":self.bytes,"cache_limit_bytes":self.max_bytes,"hits":self.hits,"misses":self.misses,"incrementality":"whole-source snapshots; no declaration-level invalidation yet"}),
+                json!({"cache_entries":self.cache.len(),"cache_estimated_bytes":self.bytes,"cache_limit_bytes":self.max_bytes,"hits":self.hits,"misses":self.misses,"reused_declarations":self.reused_declarations,"incrementality":"whole-source parse; reuse unchanged declaration checks with identical function headers"}),
             );
         }
         if method == "shutdown" {

@@ -268,6 +268,34 @@ property "double is even" (n in gen.int(min: -1000, max: 1000)) {
 
 v0 generators have one Int variable and inclusive constant bounds. The runner visits bounds and valid 0/−1/1 cases first, then uses seeded xorshift64 samples. Seed 0 is normalized to 1. This is deterministic testing randomness, not cryptographic randomness. No precondition-based filtering is performed: a violated precondition is a failure.
 
+### Simulated time
+
+Add `with clock(START_MS)` just before the opening brace of a test or property,
+after any generator. The start is a nonnegative Int literal. Both engines
+supply that clock to all `clock.millis()` calls in the case, including functions
+declaring `clock.read`. Only the test body may call `test.advance_clock(delta)`.
+Zero is allowed. Negative deltas trap with `negative_clock_advance`, and values
+above the Int range trap with `overflow`. Each case, shrink attempt and replay
+starts at the declared time. No other effect becomes available. Real worker
+deadlines still apply.
+
+```text
+fn expired(deadline: Int) -> Bool effects { clock.read } {
+    return clock.millis() >= deadline
+}
+property "deadline" (n in gen.int(min: 0, max: 2)) with clock(99) {
+    test.advance_clock(n)
+    assert expired(100) == (n >= 1)
+}
+```
+
+### Test selection and limits
+
+Use `--affected-by NAME` for tests reaching a named function or `--since PATH`
+for new and changed tests plus tests reaching changed declarations. See the
+[selection rules](agent-protocol.md#focused-validation). With no selector,
+the full suite runs.
+
 The default native engine runs each test declaration in its own subprocess;
 all samples of a property share that process. Defaults are 100 samples, seed 1,
 2,000 ms per test declaration, and a 30,000 ms suite execution budget.

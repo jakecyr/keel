@@ -279,6 +279,7 @@ impl<'a> Emitter<'a> {
                         "process.spawn" => "k_process_spawn",
                         "process.poll" => "k_process_poll",
                         "process.terminate" => "k_process_terminate",
+                        "test.advance_clock" => "k_test_advance_clock",
                         "clock.millis" => "k_clock_millis",
                         "env.get" => "k_env_get",
                         "http.get" => "k_http_get",
@@ -350,7 +351,7 @@ impl<'a> Emitter<'a> {
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
-                if name == "list.at" || name == "list.set" {
+                if matches!(name.as_str(), "list.at" | "list.set" | "test.advance_clock") {
                     write!(arguments, ", {}", e.at).unwrap();
                 }
                 self.assign_temp(result, format!("{target}({arguments})"))
@@ -550,6 +551,14 @@ fn signature(f: &Function) -> String {
 pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
     let mut out = include_str!("runtime.c").to_string();
     out.push_str(include_str!("stdlib.c"));
+    let simulated_clock = tests
+        && program
+            .tests
+            .iter()
+            .any(|test| test.clock_start_ms.is_some());
+    if simulated_clock {
+        out.push_str("\n#define KEEL_TEST_CLOCK 1\n");
+    }
     out.push_str(include_str!("process_runtime.c"));
     out.push_str(include_str!("http_app.c"));
     if uses_builtin(analysis, "http.get")
@@ -603,6 +612,13 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
                         owned: false,
                     },
                 );
+            }
+            // The worker calls this function anew for every property case.
+            if simulated_clock {
+                e.line(format!(
+                    "k_test_clock_ms = {};",
+                    number(test.clock_start_ms.unwrap_or(-1))
+                ));
             }
             e.block(&test.body);
             out.push_str(&e.finish(&format!("static void test_{i}(void)"), Type::Unit, &[]));

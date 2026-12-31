@@ -46,7 +46,6 @@ fn options() -> TestOptions {
         cases: 200,
         seed: 42,
         timeout_ms: 2000,
-        filter: None,
         replay: None,
         shrink: true,
         memory_mib: 256,

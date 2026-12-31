@@ -6,6 +6,7 @@ mod cli;
 mod eval;
 mod files;
 mod format;
+mod impact;
 mod lint;
 mod native;
 mod process;
@@ -69,8 +70,15 @@ fn diagnostic_value(source: &str, d: Diagnostic) -> Value {
     json!({"status":"FAILED","revision":revision(source),"diagnostics":[d]})
 }
 fn checked(source: &str) -> std::result::Result<(Program, Analysis), Value> {
+    checked_with_previous(source, None)
+}
+fn checked_with_previous(
+    source: &str,
+    previous: Option<check::Previous<'_>>,
+) -> std::result::Result<(Program, Analysis), Value> {
     let program = syntax::parse(source).map_err(|d| diagnostic_value(source, d))?;
-    let analysis = check::check(source, &program).map_err(|d| diagnostic_value(source, d))?;
+    let analysis =
+        check::check(source, &program, previous).map_err(|d| diagnostic_value(source, d))?;
     Ok((program, analysis))
 }
 fn report(value: &Value, json_output: bool) {
@@ -178,7 +186,6 @@ struct TestOptions {
     cases: usize,
     seed: u64,
     timeout_ms: u64,
-    filter: Option<String>,
     replay: Option<i64>,
     shrink: bool,
     memory_mib: u64,
@@ -245,21 +252,9 @@ fn run_tests(
     analysis: &Analysis,
     options: &TestOptions,
 ) -> Result<Value> {
-    let selected: Vec<_> = program
-        .tests
-        .iter()
-        .enumerate()
-        .filter(|(_, test)| {
-            options.filter.as_ref().is_none_or(|filter| {
-                if program.tests.iter().any(|t| &t.name == filter) {
-                    &test.name == filter
-                } else {
-                    test.name.contains(filter)
-                }
-            })
-        })
-        .collect();
-    if options.replay.is_some() && (selected.len() != 1 || selected[0].1.generator.is_none()) {
+    if options.replay.is_some()
+        && (program.tests.len() != 1 || program.tests[0].generator.is_none())
+    {
         return Err(
             "--value replay must select exactly one property; use --filter with its full name"
                 .into(),
@@ -267,10 +262,12 @@ fn run_tests(
     }
     let temporary = Temp::new()?;
     let binary = temporary.0.join("tests");
-    compile(program, analysis, true, &binary, None)?;
+    if !program.tests.is_empty() {
+        compile(program, analysis, true, &binary, None)?;
+    }
     let mut results = Vec::new();
     let deadline = Instant::now() + Duration::from_millis(options.budget_ms);
-    for (index, test) in selected {
+    for (index, test) in program.tests.iter().enumerate() {
         if Instant::now() >= deadline {
             results.push(json!({"name":test.name,"status":"UNKNOWN","cases":0,"failure":{"kind":"suite_execution_limit","budget_ms":options.budget_ms}}));
             continue;
@@ -358,6 +355,9 @@ fn run_tests(
             }
         }
         let mut result = json!({"name":test.name,"status":status,"cases":if test.generator.is_some() { if options.replay.is_some(){1}else{options.cases} }else{1},"seed":options.seed,"case_count_is_budget":status!="TESTED"});
+        if let Some(start) = test.clock_start_ms {
+            result["clock_start_ms"] = json!(start);
+        }
         if let Some(mut failure) = failure {
             if let Some(offset) = failure.get("offset").and_then(Value::as_u64) {
                 let loc = Diagnostic::new(source, offset as usize, "", "");
@@ -396,7 +396,11 @@ fn test_engine(
     args: &[String],
 ) -> Result<Value> {
     let options = test_options(args)?;
-    match option(args, "--engine")?.as_deref().unwrap_or("native") {
+    let selection = impact::select(source, program, analysis, args)?;
+    let (program, analysis) = selection
+        .as_ref()
+        .map_or((program, analysis), |s| (&s.program, &s.analysis));
+    let mut report = match option(args, "--engine")?.as_deref().unwrap_or("native") {
         "native" => run_tests(source, program, analysis, &options),
         "reference" => eval::run_tests(source, program, &options),
         "both" => {
@@ -439,7 +443,14 @@ fn test_engine(
             Ok(native)
         }
         _ => Err("--engine must be native, reference, or both".into()),
+    }?;
+    if !analysis.holes.is_empty() && report.get("holes").is_none() {
+        report["holes"] = json!(analysis.holes);
     }
+    if let Some(selection) = selection {
+        report["selection"] = selection.report;
+    }
+    Ok(report)
 }
 fn option(args: &[String], name: &str) -> Result<Option<String>> {
     if let Some(i) = args.iter().position(|a| a == name) {
@@ -463,7 +474,6 @@ fn test_options(args: &[String]) -> Result<TestOptions> {
         cases: numeric(args, "--cases", 100)?,
         seed: numeric(args, "--seed", 1)?,
         timeout_ms: numeric(args, "--timeout-ms", 2000)?,
-        filter: option(args, "--filter")?,
         replay: option(args, "--value")?
             .map(|v| v.parse().map_err(|_| "invalid --value".to_string()))
             .transpose()?,
@@ -513,9 +523,11 @@ fn inspect(source: &str, program: &Program, analysis: &Analysis, args: &[String]
     if functions.is_empty() && selected.is_some() {
         return Err("symbol not found".into());
     }
-    Ok(
-        json!({"revision":revision(source),"functions":functions,"holes":analysis.holes,"tests":program.tests.iter().map(|t|&t.name).collect::<Vec<_>>(),"incomplete":incomplete,"source_character_budget":limit,"resource_behavior":{"allocation":"Text operations, list construction/growth/cloning, and owned error values may allocate; transitive costs and bounds are not analyzed","deep_copies":"only explicit library operations","external_behavior":"HTTP adapter is trusted native code"}}),
-    )
+    let mut report = json!({"revision":revision(source),"functions":functions,"holes":analysis.holes,"tests":program.tests.iter().map(|t|&t.name).collect::<Vec<_>>(),"incomplete":incomplete,"source_character_budget":limit,"resource_behavior":{"allocation":"Text operations, list construction/growth/cloning, and owned error values may allocate; transitive costs and bounds are not analyzed","deep_copies":"only explicit library operations","external_behavior":"HTTP adapter is trusted native code"}});
+    if let Some(name) = selected {
+        report["affected_tests"] = json!(impact::affected(analysis, &BTreeSet::from([name])));
+    }
+    Ok(report)
 }
 fn edit(path: &Path, source: &str, program: &Program, args: &[String]) -> Result<Value> {
     edit_context(path, source, program, args, None)
@@ -633,7 +645,6 @@ fn edit_context(
     };
     let evidence = if run == "affected_checks_and_tests" {
         let mut options = test_options(args)?;
-        options.filter = None;
         options.replay = None;
         let evidence = run_tests(&candidate, &new_program, &analysis, &options)?;
         if evidence["status"] != "TESTED" {
@@ -725,7 +736,7 @@ fn review(source: &str, program: &Program, args: &[String]) -> Result<Value> {
 }
 fn usage() {
     terminal::document(
-        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT] [--value N]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
+        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
     );
 }
 fn execute() -> Result<i32> {
@@ -811,10 +822,14 @@ fn execute() -> Result<i32> {
         }
         let signature = check::builtin(name)
             .ok_or("unknown builtin; use keel agent spec stdlib or keel agent spec language")?;
-        report(
-            &json!({"name":name,"parameters":signature.params,"result":signature.result,"effects":signature.effects,"trusted_host_adapter":true}),
-            args.iter().any(|a| a == "--json"),
-        );
+        let mut api = json!({"name":name,"parameters":signature.params,"result":signature.result,"effects":signature.effects,"trusted_host_adapter":true});
+        if name == "test.advance_clock" {
+            api["test_only"] = json!(true);
+            api["requires"] =
+                json!("test or property with clock(START_MS); nonnegative delta in milliseconds");
+            api["trusted_host_adapter"] = json!(false);
+        }
+        report(&api, args.iter().any(|a| a == "--json"));
         return Ok(0);
     }
     cli::default_project(&mut args);

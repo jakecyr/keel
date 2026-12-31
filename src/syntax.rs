@@ -118,8 +118,10 @@ pub struct Function {
 pub struct Test {
     pub name: String,
     pub generator: Option<(String, i64, i64)>,
+    pub clock_start_ms: Option<i64>,
     pub body: Vec<Stmt>,
     pub at: usize,
+    pub end: usize,
 }
 #[derive(Clone, Debug)]
 pub struct Program {
@@ -480,11 +482,25 @@ impl Parser<'_> {
                 } else {
                     None
                 };
+                let clock_start_ms = if self.eat("with") {
+                    self.expect("clock")?;
+                    self.expect("(")?;
+                    let start_ms = self.integer()?;
+                    if start_ms < 0 {
+                        return self.error("test clock start must be nonnegative");
+                    }
+                    self.expect(")")?;
+                    Some(start_ms)
+                } else {
+                    None
+                };
                 tests.push(Test {
                     name,
                     generator,
+                    clock_start_ms,
                     body: self.block()?,
                     at: start,
+                    end: self.tokens[self.pos - 1].end,
                 });
             } else {
                 return self.error("expected fn, test, or property");

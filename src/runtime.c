@@ -82,7 +82,20 @@ static KOption k_none(void) { return (KOption){0}; }
 static KOption k_list_get(KList list, int64_t index) { return index >= 0 && (uint64_t)index < list.len ? k_some(list.ptr[index]) : k_none(); }
 static int64_t k_list_at(KList list, int64_t index, size_t at) { if (index < 0 || (uint64_t)index >= list.len) k_fail("bounds", at); return list.ptr[index]; }
 static void k_list_set(KList *list, int64_t index, int64_t value, size_t at) { if (index < 0 || (uint64_t)index >= list->len) k_fail("bounds", at); list->ptr[index] = value; }
-static bool k_list_contains(KList list, int64_t value) { for (size_t i=0; i<list.len; i++) if (list.ptr[i] == value) return true; return false; }
+static bool k_list_contains(KList list, int64_t value) {
+    /* Compare whole blocks without per-element branches so the C compiler
+       can vectorize. Never read the uninitialized capacity past len. */
+    size_t i = 0;
+    for (; i < list.len && i < 4; ++i) if (list.ptr[i] == value) return true;
+    while (list.len - i >= 16) {
+        unsigned found = 0;
+        for (size_t j = 0; j < 16; ++j) found |= (list.ptr[i + j] == value);
+        if (found) return true;
+        i += 16;
+    }
+    for (; i < list.len; ++i) if (list.ptr[i] == value) return true;
+    return false;
+}
 static bool k_list_equal(KList a, KList b) { return a.len == b.len && (!a.len || memcmp(a.ptr, b.ptr, a.len * sizeof(int64_t)) == 0); }
 static bool k_option_equal(KOption a, KOption b) { return a.some == b.some && (!a.some || a.value == b.value); }
 static KResult k_ok(int64_t value) { return (KResult){true, value, {0}}; }
