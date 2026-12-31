@@ -23,6 +23,28 @@ includes process startup. Every timed test must execute a case.
 The report measures local commands and output sizes. It cannot establish
 task success, total token use or agent cost.
 
+[Raw observations](../benchmarks/results/native-feedback-c8f2a6c.json) compare
+release builds of Keel at `3b694c25ef` and `c8f2a6c` on one macOS ARM64 host.
+These are medians of nine interleaved runs in milliseconds.
+
+| Operation | Before | After |
+| --- | ---: | ---: |
+| One native test with an unchanged worker | 74.78 | 13.01 |
+| One incremental native test after an edit | 199.45 | 134.07 |
+| One native test compiled fresh | 125.94 | 119.87 |
+| Inspect 2,001 functions | 11.63 | 12.40 |
+| Launch and check two million arithmetic steps | 8.31 | 8.48 |
+
+The first incremental invocation took 276.54 ms and 128.61 ms respectively.
+That is one observation per build. The unchanged worker had the largest
+improvement. The inspection and arithmetic medians rose slightly. The
+reference test took 3.62 ms with the new compiler. Other projects may behave
+differently, especially when they use more shared declarations.
+
+With o200k_base, the partial map used 1,455 tokens versus 342,854 for full
+context. A passing 64-test report used 106 tokens in summary mode versus
+2,942 for all rows. These counts apply only to the specified stdout fixtures.
+
 ## Earlier Keel measurements
 
 These measurements cover the initial feedback changes. The [raw samples and environment](../benchmarks/results/feedback-2026-12-30.json)

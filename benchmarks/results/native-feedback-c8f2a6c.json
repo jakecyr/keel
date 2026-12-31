@@ -1,0 +1,381 @@
+{
+  "agent_efficiency": "UNKNOWN",
+  "architecture": "arm64",
+  "build_ms": {
+    "keel": 79.128625,
+    "old": 77.170333
+  },
+  "cc_version": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+  "commands": {
+    "baseline": [
+      "old",
+      "inspect",
+      "large.keel",
+      "--json"
+    ],
+    "build/keel": [
+      "keel",
+      "build",
+      "program.keel",
+      "-o",
+      "keel-app",
+      "--json"
+    ],
+    "build/old": [
+      "old",
+      "build",
+      "program.keel",
+      "-o",
+      "old-app",
+      "--json"
+    ],
+    "full_context": [
+      "keel",
+      "agent",
+      "context",
+      "large.keel",
+      "--json"
+    ],
+    "full_tests": [
+      "keel",
+      "test",
+      "large.keel",
+      "--engine",
+      "reference",
+      "--json"
+    ],
+    "inspect/keel": [
+      "keel",
+      "inspect",
+      "large.keel",
+      "--json"
+    ],
+    "inspect/old": [
+      "old",
+      "inspect",
+      "large.keel",
+      "--json"
+    ],
+    "keel_cold": [
+      "keel",
+      "test",
+      "program.keel",
+      "--engine",
+      "native",
+      "--json",
+      "--incremental"
+    ],
+    "keel_edit": [
+      "keel",
+      "test",
+      "program.keel",
+      "--engine",
+      "native",
+      "--json",
+      "--incremental"
+    ],
+    "keel_version": [
+      "keel",
+      "--version"
+    ],
+    "map": [
+      "keel",
+      "agent",
+      "context",
+      "large.keel",
+      "--compact",
+      "--json"
+    ],
+    "old_cold": [
+      "old",
+      "test",
+      "program.keel",
+      "--engine",
+      "native",
+      "--json",
+      "--incremental"
+    ],
+    "old_edit": [
+      "old",
+      "test",
+      "program.keel",
+      "--engine",
+      "native",
+      "--json",
+      "--incremental"
+    ],
+    "old_version": [
+      "old",
+      "--version"
+    ],
+    "one_test/keel_fresh": [
+      "keel",
+      "test",
+      "program.keel",
+      "--engine",
+      "native",
+      "--json"
+    ],
+    "one_test/keel_warm": [
+      "keel",
+      "test",
+      "program.keel",
+      "--engine",
+      "native",
+      "--json",
+      "--incremental"
+    ],
+    "one_test/old_fresh": [
+      "old",
+      "test",
+      "program.keel",
+      "--engine",
+      "native",
+      "--json"
+    ],
+    "one_test/old_warm": [
+      "old",
+      "test",
+      "program.keel",
+      "--engine",
+      "native",
+      "--json",
+      "--incremental"
+    ],
+    "one_test/reference": [
+      "keel",
+      "test",
+      "program.keel",
+      "--engine",
+      "reference",
+      "--json"
+    ],
+    "process/keel": [
+      "./keel-app"
+    ],
+    "process/old": [
+      "./old-app"
+    ],
+    "summary": [
+      "keel",
+      "test",
+      "large.keel",
+      "--engine",
+      "reference",
+      "--summary",
+      "--json"
+    ]
+  },
+  "compilers": {
+    "keel": "9c86d9fd41e28e72aa81ac639894179ce1942759ba0d735b48523a4de81a6d03",
+    "old": "984023b4f77e5e12c53ae096b7decd5ff900a3bb246d43f13fe511a5280fbf80"
+  },
+  "cpu_count": 15,
+  "declarations": 2000,
+  "driver_sha256": "37539ce02821db2da2fa64811d7587703ac0e332ace6dcc46c18e13b2e906f89",
+  "fixture_sha256": "5b87ac5dcc803d6c911299c011c1479a96e002321e5639760015273c3c70aea1",
+  "iterations": 2000000,
+  "measurements": {
+    "changed_test": {
+      "keel_edit": {
+        "median_ms": 134.07425,
+        "samples_ms": [
+          134.068958,
+          137.233417,
+          134.07425,
+          141.583708,
+          131.187542,
+          130.7605,
+          140.317667,
+          134.939,
+          132.27025
+        ]
+      },
+      "old_edit": {
+        "median_ms": 199.45075,
+        "samples_ms": [
+          234.925334,
+          203.715333,
+          196.536667,
+          210.375375,
+          196.369542,
+          199.172584,
+          208.339166,
+          199.45075,
+          198.211
+        ]
+      }
+    },
+    "inspect": {
+      "keel": {
+        "median_ms": 12.40025,
+        "samples_ms": [
+          84.309209,
+          13.481041,
+          12.33125,
+          11.79325,
+          11.69525,
+          12.40025,
+          12.843375,
+          12.4925,
+          11.994667
+        ]
+      },
+      "old": {
+        "median_ms": 11.629542,
+        "samples_ms": [
+          13.982625,
+          12.014917,
+          11.298041,
+          11.140958,
+          12.132,
+          11.605333,
+          11.629542,
+          11.968375,
+          11.574875
+        ]
+      }
+    },
+    "one_test": {
+      "keel_fresh": {
+        "median_ms": 119.868125,
+        "samples_ms": [
+          119.264625,
+          116.192666,
+          119.868125,
+          120.32525,
+          120.577083,
+          114.865708,
+          123.370458,
+          121.006875,
+          118.20575
+        ]
+      },
+      "keel_warm": {
+        "median_ms": 13.008709,
+        "samples_ms": [
+          43.845875,
+          13.344708,
+          13.008709,
+          12.619167,
+          12.853125,
+          11.824291,
+          17.086125,
+          13.592625,
+          12.777041
+        ]
+      },
+      "old_fresh": {
+        "median_ms": 125.938416,
+        "samples_ms": [
+          125.243416,
+          126.39875,
+          124.112541,
+          122.788875,
+          130.221375,
+          129.978042,
+          125.938416,
+          125.171958,
+          128.884833
+        ]
+      },
+      "old_warm": {
+        "median_ms": 74.775917,
+        "samples_ms": [
+          73.697709,
+          77.490667,
+          75.702333,
+          74.381,
+          75.31425,
+          73.13,
+          73.38075,
+          77.1715,
+          74.775917
+        ]
+      },
+      "reference": {
+        "median_ms": 3.620792,
+        "samples_ms": [
+          3.995375,
+          3.997833,
+          3.931084,
+          3.845958,
+          3.331792,
+          3.615667,
+          3.309125,
+          3.620792,
+          3.070417
+        ]
+      }
+    },
+    "process": {
+      "keel": {
+        "median_ms": 8.484625,
+        "samples_ms": [
+          56.710042,
+          12.977125,
+          10.866708,
+          9.333834,
+          8.484625,
+          7.906375,
+          8.069167,
+          8.138333,
+          8.236667
+        ]
+      },
+      "old": {
+        "median_ms": 8.313,
+        "samples_ms": [
+          60.550041,
+          11.744292,
+          10.059875,
+          8.681,
+          8.313,
+          8.090042,
+          8.18475,
+          8.17825,
+          8.115208
+        ]
+      }
+    }
+  },
+  "os": "Darwin",
+  "os_release": "27.2.0",
+  "populate_ms": {
+    "keel": 128.613833,
+    "old": 276.536833
+  },
+  "profile": "release",
+  "python": "3.12.2",
+  "repeats": 9,
+  "schema": 1,
+  "seed": 42,
+  "sizes": {
+    "full_context": {
+      "bytes": 1386048,
+      "tokens": 342854
+    },
+    "full_tests": {
+      "bytes": 9034,
+      "tokens": 2942
+    },
+    "map": {
+      "bytes": 3574,
+      "tokens": 1455
+    },
+    "summary": {
+      "bytes": 404,
+      "tokens": 106
+    }
+  },
+  "source_sha256": "94c1e7bdd1037b615be7da441da274b48b64aa37ca16421ff5bf471e8b9ea7e0",
+  "status": "COMPLETE",
+  "tokenizer": [
+    "o200k_base",
+    "0.14.0"
+  ],
+  "versions": {
+    "keel": "KEEL // --------------------------------\nkeel 0.1.0",
+    "old": "KEEL // --------------------------------\nkeel 0.1.0"
+  }
+}
