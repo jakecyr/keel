@@ -1206,10 +1206,14 @@ fn execute() -> Result<i32> {
             };
             if command == "run" {
                 progress.finish();
-                let status = Command::new(fs::canonicalize(&output).map_err(|e| e.to_string())?)
-                    .args(permissions)
-                    .status()
-                    .map_err(|e| e.to_string())?;
+                let mut child = Command::new(fs::canonicalize(&output).map_err(|e| e.to_string())?);
+                child.args(permissions);
+                let status = process::retry_executable_busy(
+                    || child.spawn(),
+                    Instant::now() + Duration::from_millis(250),
+                )
+                .and_then(|mut process| process.wait())
+                .map_err(|e| e.to_string())?;
                 return Ok(status.code().unwrap_or(1));
             }
             let mut result = json!({"status":"BUILT","revision":revision(source),"binary":output,"backend":"C11 → system native compiler","contracts":"ENFORCED"});

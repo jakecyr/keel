@@ -445,19 +445,19 @@ fn real_http_server_requires_authority_and_serves_requests() {
     let temp = Temp::new().unwrap();
     let binary = temp.0.join("server");
     compile(&p, &a, false, &binary, None).unwrap();
-    let denied = Command::new(&binary).output().unwrap();
+    let denied = Command::new(&binary).fixture_output().unwrap();
     assert!(!denied.status.success());
     assert!(String::from_utf8_lossy(&denied.stderr).contains("permission_denied_net"));
     let wrong = Command::new(&binary)
         .arg("--allow-net=0.0.0.0:8080")
-        .output()
+        .fixture_output()
         .unwrap();
     assert!(!wrong.status.success());
     let mut server = Server(
         Command::new(&binary)
             .arg(format!("--allow-net=127.0.0.1:{port}"))
             .stderr(Stdio::null())
-            .spawn()
+            .fixture_spawn()
             .unwrap(),
     );
     let deadline = Instant::now() + Duration::from_secs(5);

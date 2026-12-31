@@ -114,7 +114,10 @@ fn main() effects {fs.read,fs.write,process.exec,clock.read} {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let denied = Command::new(&binary).current_dir(&temp.0).output().unwrap();
+    let denied = Command::new(&binary)
+        .current_dir(&temp.0)
+        .fixture_output()
+        .unwrap();
     assert!(!denied.status.success());
     assert!(String::from_utf8_lossy(&denied.stderr).contains("permission_denied_write"));
     // Inherit an extra descriptor into the native parent; its children must not

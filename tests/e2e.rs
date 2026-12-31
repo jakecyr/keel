@@ -1,4 +1,6 @@
 //! Public CLI contracts: no access to compiler internals and no shared build paths.
+#[path = "../src/spawn.rs"]
+mod spawn;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -112,7 +114,13 @@ impl ChildGuard {
             use std::os::unix::process::CommandExt;
             command.process_group(0);
         }
-        Self(command.spawn().unwrap())
+        Self(
+            spawn::retry_executable_busy(
+                || command.spawn(),
+                std::time::Instant::now() + std::time::Duration::from_millis(250),
+            )
+            .unwrap(),
+        )
     }
 }
 impl Drop for ChildGuard {
