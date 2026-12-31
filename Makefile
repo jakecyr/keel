@@ -21,7 +21,10 @@ check:
 	cargo fmt --check
 	cargo clippy --locked --all-targets -- -D warnings
 
-verify: check test
+verify: check test build
+	python3 scripts/site_demo.py
+	python3 scripts/build_site.py
+	node --check site/app.js
 
 bench: build
 	python3 benchmarks/measure.py --output build/benchmarks/local.json

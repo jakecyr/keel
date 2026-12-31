@@ -23,7 +23,7 @@
     "workspace-write",
     "--skip-git-repo-check",
     "-C",
-    "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-zzmplk9b",
+    "[temporary-workspace----------------------------------------------------------]",
     "--model",
     "gpt-6-astra",
     "-c",
@@ -33,7 +33,7 @@
   "events": [
     {
       "type": "thread.started",
-      "thread_id": "01a0ffe6-1e90-7420-b990-7e9a39e0a906"
+      "thread_id": "[session---------------------------]"
     },
     {
       "type": "turn.started"
@@ -151,7 +151,7 @@
         "id": "item_5",
         "type": "command_execution",
         "command": "/bin/zsh -lc \"python3 - <<'PY'\nimport json\nfrom pathlib import Path\nrequest = {'base_revision': 'r11fad266560e6aa8', 'target': 'fn:unique', 'operation': 'replace_body', 'source': '{\\\\n    var result = []\\\\n    for value in values {\\\\n        let seen = list.contains(result, value)\\\\n        if seen == false {\\\\n            list.push(edit result, value)\\\\n        }\\\\n    }\\\\n    return result\\\\n}', 'run': 'check'}\nPath('request.json').write_text(json.dumps(request))\nPY\n./keel edit . --request request.json --json\"",
-        "aggregated_output": "{\n  \"applied\": false,\n  \"candidate\": {\n    \"diagnostics\": [\n      {\n        \"column\": 58,\n        \"file\": \"/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-zzmplk9b/solution.keel\",\n        \"file_offset\": 57,\n        \"kind\": \"duplicate_name\",\n        \"line\": 1,\n        \"message\": \"'result' is reserved or already bound; v0 forbids shadowing\",\n        \"offset\": 57\n      }\n    ],\n    \"revision\": \"r71bc30d03e314c26\",\n    \"status\": \"FAILED\"\n  },\n  \"status\": \"FAILED\"\n}\n",
+        "aggregated_output": "{\n  \"applied\": false,\n  \"candidate\": {\n    \"diagnostics\": [\n      {\n        \"column\": 58,\n        \"file\": \"[temporary-workspace------------------------------------------------------------------]/solution.keel\",\n        \"file_offset\": 57,\n        \"kind\": \"duplicate_name\",\n        \"line\": 1,\n        \"message\": \"'result' is reserved or already bound; v0 forbids shadowing\",\n        \"offset\": 57\n      }\n    ],\n    \"revision\": \"r71bc30d03e314c26\",\n    \"status\": \"FAILED\"\n  },\n  \"status\": \"FAILED\"\n}\n",
         "exit_code": 1,
         "status": "failed"
       }
@@ -173,7 +173,7 @@
         "id": "item_6",
         "type": "command_execution",
         "command": "/bin/zsh -lc \"python3 - <<'PY'\nimport json\nfrom pathlib import Path\npath = Path('request.json')\nrequest = json.loads(path.read_text())\nrequest['source'] = request['source'].replace('result', 'deduplicated')\npath.write_text(json.dumps(request))\nPY\n./keel edit . --request request.json --json\"",
-        "aggregated_output": "{\n  \"base_revision\": \"r11fad266560e6aa8\",\n  \"evidence\": null,\n  \"file\": \"/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-zzmplk9b/solution.keel\",\n  \"message\": \"Function bodies replaced atomically; interfaces, contracts, and test source preserved.\",\n  \"revision\": \"r445d6fc6ce7767bc\",\n  \"status\": \"APPLIED\",\n  \"target\": \"fn:unique\",\n  \"targets\": [\n    \"unique\"\n  ]\n}\n",
+        "aggregated_output": "{\n  \"base_revision\": \"r11fad266560e6aa8\",\n  \"evidence\": null,\n  \"file\": \"[temporary-workspace------------------------------------------------------------------]/solution.keel\",\n  \"message\": \"Function bodies replaced atomically; interfaces, contracts, and test source preserved.\",\n  \"revision\": \"r445d6fc6ce7767bc\",\n  \"status\": \"APPLIED\",\n  \"target\": \"fn:unique\",\n  \"targets\": [\n    \"unique\"\n  ]\n}\n",
         "exit_code": 0,
         "status": "completed"
       }
@@ -219,7 +219,7 @@
       }
     }
   ],
-  "events_sha256": "589d1ce17de44af349f04945b20559bb993b0d2d5006ec2aa352333666a33cde",
+  "events_sha256": "b87ae22c29722236da0d62209f1f9f5d903314793d32cc4c55cefe6bee787bfd",
   "stderr": "",
   "error": null,
   "elapsed_seconds": 40.1531382920075,
@@ -325,5 +325,9 @@
     "token budget exceeded"
   ],
   "accepted": false,
-  "integrity_sha256": "f99c43f9e6275201f2fc2f13fc04b324a1af17dac8ac355c3079edaf865e57d4"
+  "publication_redactions": {
+    "original_record_sha256": "f99c43f9e6275201f2fc2f13fc04b324a1af17dac8ac355c3079edaf865e57d4",
+    "original_events_sha256": "589d1ce17de44af349f04945b20559bb993b0d2d5006ec2aa352333666a33cde"
+  },
+  "integrity_sha256": "42f1ca3a379a7550a4797646d445815fb97241a79309f1bb716ff63b2693420c"
 }

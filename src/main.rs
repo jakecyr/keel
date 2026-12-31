@@ -1,11 +1,14 @@
 mod agent;
 #[cfg(test)]
 mod audit_tests;
+mod cache;
 mod check;
 mod cli;
 mod eval;
 mod files;
 mod format;
+mod generate;
+mod impact;
 mod lint;
 mod native;
 mod process;
@@ -18,6 +21,7 @@ mod terminal;
 mod tests;
 #[cfg(test)]
 mod tooling_tests;
+mod wasm;
 
 use check::Analysis;
 use serde_json::{Value, json};
@@ -69,25 +73,33 @@ fn diagnostic_value(source: &str, d: Diagnostic) -> Value {
     json!({"status":"FAILED","revision":revision(source),"diagnostics":[d]})
 }
 fn checked(source: &str) -> std::result::Result<(Program, Analysis), Value> {
+    checked_with_previous(source, None)
+}
+fn checked_with_previous(
+    source: &str,
+    previous: Option<check::Previous<'_>>,
+) -> std::result::Result<(Program, Analysis), Value> {
     let program = syntax::parse(source).map_err(|d| diagnostic_value(source, d))?;
-    let analysis = check::check(source, &program).map_err(|d| diagnostic_value(source, d))?;
+    let analysis =
+        check::check(source, &program, previous).map_err(|d| diagnostic_value(source, d))?;
     Ok((program, analysis))
 }
 fn report(value: &Value, json_output: bool) {
     terminal::report(value, json_output, None);
 }
 
-fn native_libraries(command: &mut Command, analysis: &Analysis) -> Result<()> {
+fn native_libraries(command: &mut Command, analysis: &Analysis, tests: bool) -> Result<()> {
     command.arg("-pthread");
     let mut packages = Vec::new();
-    if [
-        "http.get",
-        "http.post_json",
-        "http.post_json_timeout",
-        "websocket.exchange",
-    ]
-    .iter()
-    .any(|n| native::uses_builtin(analysis, n))
+    if !tests
+        && [
+            "http.get",
+            "http.post_json",
+            "http.post_json_timeout",
+            "websocket.exchange",
+        ]
+        .iter()
+        .any(|n| native::uses_builtin(analysis, n))
     {
         packages.push("libcurl");
     }
@@ -124,8 +136,24 @@ fn compile(
     output: &Path,
     emit_c: Option<&str>,
 ) -> Result<()> {
+    compile_mode(program, analysis, tests, output, emit_c, false)
+}
+fn compile_mode(
+    program: &Program,
+    analysis: &Analysis,
+    tests: bool,
+    output: &Path,
+    emit_c: Option<&str>,
+    profile: bool,
+) -> Result<()> {
     let temporary = Temp::new()?;
-    let source = native::emit(program, analysis, tests);
+    let source = if profile {
+        native::modules(program, analysis, tests)
+            .profile(program)
+            .single()
+    } else {
+        native::emit(program, analysis, tests)
+    };
     let cpath = temporary.0.join("program.c");
     fs::write(&cpath, &source).map_err(|e| e.to_string())?;
     if let Some(path) = emit_c {
@@ -138,7 +166,11 @@ fn compile(
         .arg(&cpath)
         .arg("-o")
         .arg(&target);
-    native_libraries(&mut command, analysis)?;
+    native_libraries(&mut command, analysis, tests)?;
+    run_compiler(&mut command, build_timeout()?)?;
+    publish(&target, output)
+}
+fn build_timeout() -> Result<u64> {
     let timeout = env::var("KEEL_BUILD_TIMEOUT_MS")
         .ok()
         .map(|v| {
@@ -150,7 +182,10 @@ fn compile(
     if !(1..=300_000).contains(&timeout) {
         return Err("KEEL_BUILD_TIMEOUT_MS must be 1..300000".into());
     }
-    let result = process::capture(&mut command, timeout, 2048)?;
+    Ok(timeout)
+}
+fn run_compiler(command: &mut Command, timeout: u64) -> Result<()> {
+    let result = process::capture(command, timeout, 2048)?;
     if result.timed_out {
         return Err(format!(
             "compiler_execution_limit: native compiler exceeded {timeout} ms"
@@ -162,11 +197,14 @@ fn compile(
             result.stderr
         ));
     }
+    Ok(())
+}
+fn publish(target: &Path, output: &Path) -> Result<()> {
     files::atomic_write(
         output,
-        &fs::read(&target).map_err(|e| e.to_string())?,
+        &fs::read(target).map_err(|e| e.to_string())?,
         Some(
-            fs::metadata(&target)
+            fs::metadata(target)
                 .map_err(|e| e.to_string())?
                 .permissions(),
         ),
@@ -178,8 +216,12 @@ struct TestOptions {
     cases: usize,
     seed: u64,
     timeout_ms: u64,
-    filter: Option<String>,
     replay: Option<i64>,
+    trace: bool,
+    incremental: bool,
+    profile: Option<eval::Counter>,
+    input: Option<Value>,
+    explicit_cases: bool,
     shrink: bool,
     memory_mib: u64,
     budget_ms: u64,
@@ -190,15 +232,26 @@ fn run_worker(
     options: &TestOptions,
     value: Option<i64>,
 ) -> Result<(String, Option<Value>)> {
+    let arg = value
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "auto".into());
+    worker(binary, index, options, arg.as_ref(), false)
+}
+fn worker(
+    binary: &Path,
+    index: usize,
+    options: &TestOptions,
+    arg: &std::ffi::OsStr,
+    structured: bool,
+) -> Result<(String, Option<Value>)> {
     let mut command = Command::new(binary);
-    command.args([
-        index.to_string(),
-        options.seed.to_string(),
-        options.cases.to_string(),
-        value
-            .map(|v| v.to_string())
-            .unwrap_or_else(|| "auto".into()),
-    ]);
+    command
+        .args([
+            index.to_string(),
+            options.seed.to_string(),
+            options.cases.to_string(),
+        ])
+        .arg(arg);
     let output = process::capture(&mut command, options.timeout_ms, options.memory_mib)?;
     if output.timed_out {
         return Ok((
@@ -207,7 +260,15 @@ fn run_worker(
         ));
     }
     if output.status.success() {
-        return Ok(("TESTED".into(), None));
+        let info = if structured {
+            Some(
+                serde_json::from_str(output.stderr.trim())
+                    .map_err(|_| "invalid structured test evidence")?,
+            )
+        } else {
+            None
+        };
+        return Ok(("TESTED".into(), info));
     }
     let failure = output.stderr
                 .lines()
@@ -245,21 +306,9 @@ fn run_tests(
     analysis: &Analysis,
     options: &TestOptions,
 ) -> Result<Value> {
-    let selected: Vec<_> = program
-        .tests
-        .iter()
-        .enumerate()
-        .filter(|(_, test)| {
-            options.filter.as_ref().is_none_or(|filter| {
-                if program.tests.iter().any(|t| &t.name == filter) {
-                    &test.name == filter
-                } else {
-                    test.name.contains(filter)
-                }
-            })
-        })
-        .collect();
-    if options.replay.is_some() && (selected.len() != 1 || selected[0].1.generator.is_none()) {
+    if options.replay.is_some()
+        && (program.tests.len() != 1 || program.tests[0].generator.is_none())
+    {
         return Err(
             "--value replay must select exactly one property; use --filter with its full name"
                 .into(),
@@ -267,12 +316,32 @@ fn run_tests(
     }
     let temporary = Temp::new()?;
     let binary = temporary.0.join("tests");
-    compile(program, analysis, true, &binary, None)?;
+    let mut build = None;
+    if !program.tests.is_empty() {
+        if options.incremental {
+            build = Some(cache::compile(
+                program, analysis, true, &binary, None, false,
+            )?);
+        } else {
+            compile(program, analysis, true, &binary, None)?;
+        }
+    }
     let mut results = Vec::new();
     let deadline = Instant::now() + Duration::from_millis(options.budget_ms);
-    for (index, test) in selected {
+    for (index, test) in program.tests.iter().enumerate() {
         if Instant::now() >= deadline {
             results.push(json!({"name":test.name,"status":"UNKNOWN","cases":0,"failure":{"kind":"suite_execution_limit","budget_ms":options.budget_ms}}));
+            continue;
+        }
+        if !test.inputs.is_empty() {
+            results.push(generate::run(
+                source,
+                program,
+                index,
+                options,
+                deadline,
+                Some(&binary),
+            )?);
             continue;
         }
         let mut bounded = options.clone();
@@ -358,6 +427,12 @@ fn run_tests(
             }
         }
         let mut result = json!({"name":test.name,"status":status,"cases":if test.generator.is_some() { if options.replay.is_some(){1}else{options.cases} }else{1},"seed":options.seed,"case_count_is_budget":status!="TESTED"});
+        if !test.fixtures.is_empty() {
+            result["fixtures"] = json!(test.fixtures);
+        }
+        if let Some(start) = test.clock_start_ms {
+            result["clock_start_ms"] = json!(start);
+        }
         if let Some(mut failure) = failure {
             if let Some(offset) = failure.get("offset").and_then(Value::as_u64) {
                 let loc = Diagnostic::new(source, offset as usize, "", "");
@@ -385,9 +460,11 @@ fn run_tests(
     } else {
         "TESTED"
     };
-    Ok(
-        json!({"status":state,"revision":revision(source),"tests":results,"assurance":"TESTED means only the recorded cases passed; contracts are ENFORCED at runtime, never PROVEN","holes":analysis.holes,"limits":{"suite_ms":options.budget_ms,"worker_ms":options.timeout_ms,"memory_mib":options.memory_mib,"memory_enforced":cfg!(target_os="linux") && options.memory_mib>0}}),
-    )
+    let mut report = json!({"status":state,"revision":revision(source),"tests":results,"assurance":"TESTED means only the recorded cases passed; contracts are ENFORCED at runtime, never PROVEN","holes":analysis.holes,"limits":{"suite_ms":options.budget_ms,"worker_ms":options.timeout_ms,"memory_mib":options.memory_mib,"memory_enforced":cfg!(target_os="linux") && options.memory_mib>0}});
+    if let Some(build) = build {
+        report["build"] = build;
+    }
+    Ok(report)
 }
 fn test_engine(
     source: &str,
@@ -396,12 +473,67 @@ fn test_engine(
     args: &[String],
 ) -> Result<Value> {
     let options = test_options(args)?;
-    match option(args, "--engine")?.as_deref().unwrap_or("native") {
-        "native" => run_tests(source, program, analysis, &options),
-        "reference" => eval::run_tests(source, program, &options),
+    let selection = impact::select(source, program, analysis, args)?;
+    let (program, analysis) = selection
+        .as_ref()
+        .map_or((program, analysis), |s| (&s.program, &s.analysis));
+    if options.input.is_some()
+        && (options.replay.is_some()
+            || program.tests.len() != 1
+            || program.tests[0].inputs.is_empty())
+    {
+        return Err("--input needs exactly one structured property or model and cannot combine with --value".into());
+    }
+    let engine = option(args, "--engine")?;
+    let engine = engine
+        .as_deref()
+        .unwrap_or(if options.trace { "reference" } else { "native" });
+    if options.trace && (engine == "native" || program.tests.len() != 1) {
+        return Err(
+            "--trace needs exactly one selected test and the reference or both engine".into(),
+        );
+    }
+    if options.incremental && engine == "reference" {
+        return Err("--incremental needs a native engine".into());
+    }
+    let mut report = if args.iter().any(|a| a == "--reuse-tests")
+        && options.input.is_none()
+        && options.replay.is_none()
+        && options.profile.is_none()
+        && !options.trace
+        && analysis.holes.is_empty()
+        && !program.tests.is_empty()
+    {
+        cache::tests(source, program, analysis, &options, engine)?
+    } else {
+        execute_tests(source, program, analysis, &options, engine)?
+    };
+    if engine != "native"
+        && let Some(data) = options.profile
+    {
+        report["reference_profile"] = json!(*data.borrow());
+    }
+    if !analysis.holes.is_empty() && report.get("holes").is_none() {
+        report["holes"] = json!(analysis.holes);
+    }
+    if let Some(selection) = selection {
+        report["selection"] = selection.report;
+    }
+    Ok(report)
+}
+fn execute_tests(
+    source: &str,
+    program: &Program,
+    analysis: &Analysis,
+    options: &TestOptions,
+    engine: &str,
+) -> Result<Value> {
+    match engine {
+        "native" => run_tests(source, program, analysis, options),
+        "reference" => eval::run_tests(source, program, options),
         "both" => {
-            let mut native = run_tests(source, program, analysis, &options)?;
-            let reference = eval::run_tests(source, program, &options)?;
+            let mut native = run_tests(source, program, analysis, options)?;
+            let reference = eval::run_tests(source, program, options)?;
             let a = native["tests"]
                 .as_array()
                 .ok_or("invalid native test report")?;
@@ -420,9 +552,18 @@ fn test_engine(
                 }
                 let same = native["name"] == reference["name"]
                     && native["status"] == reference["status"]
-                    && ["kind", "offset", "has_value", "value"]
-                        .iter()
-                        .all(|field| native["failure"][field] == reference["failure"][field]);
+                    && native["model"] == reference["model"]
+                    && [
+                        "kind",
+                        "offset",
+                        "has_value",
+                        "value",
+                        "comparison",
+                        "input",
+                        "missing",
+                    ]
+                    .iter()
+                    .all(|field| native["failure"][field] == reference["failure"][field]);
                 if !same {
                     mismatches
                         .push(json!({"test":native["name"],"native":native,"reference":reference}));
@@ -463,10 +604,19 @@ fn test_options(args: &[String]) -> Result<TestOptions> {
         cases: numeric(args, "--cases", 100)?,
         seed: numeric(args, "--seed", 1)?,
         timeout_ms: numeric(args, "--timeout-ms", 2000)?,
-        filter: option(args, "--filter")?,
         replay: option(args, "--value")?
             .map(|v| v.parse().map_err(|_| "invalid --value".to_string()))
             .transpose()?,
+        explicit_cases: args.iter().any(|a| a == "--cases"),
+        input: option(args, "--input")?
+            .map(|s| serde_json::from_str(&s).map_err(|e| format!("invalid --input JSON: {e}")))
+            .transpose()?,
+        profile: args
+            .iter()
+            .any(|a| a == "--profile")
+            .then(eval::Counter::default),
+        incremental: args.iter().any(|a| a == "--incremental"),
+        trace: args.iter().any(|arg| arg == "--trace"),
         shrink: !args.iter().any(|a| a == "--no-shrink"),
         memory_mib: numeric(args, "--memory-mib", 256)?,
         budget_ms: numeric(args, "--budget-ms", 30_000)?,
@@ -508,14 +658,16 @@ fn inspect(source: &str, program: &Program, analysis: &Analysis, args: &[String]
             .filter(|(_, calls)| calls.contains(&f.name))
             .map(|(n, _)| n)
             .collect::<Vec<_>>();
-        functions.push(json!({"target":format!("fn:{}",f.name),"name":f.name,"public":f.public,"parameters":f.params,"result":f.result,"effects":f.effects,"source":snippet,"dependencies":dependencies,"callers":callers,"contracts":{"requires":f.requires.len(),"ensures":f.ensures.len(),"assurance":"ENFORCED when executed"}}));
+        functions.push(json!({"target":format!("fn:{}",f.name),"name":f.name,"public":f.public,"generics":f.generics,"parameters":f.params,"result":f.result,"effects":f.effects,"source":snippet,"dependencies":dependencies,"callers":callers,"contracts":{"requires":f.requires.len(),"ensures":f.ensures.len(),"assurance":"ENFORCED when executed"}}));
     }
     if functions.is_empty() && selected.is_some() {
         return Err("symbol not found".into());
     }
-    Ok(
-        json!({"revision":revision(source),"functions":functions,"holes":analysis.holes,"tests":program.tests.iter().map(|t|&t.name).collect::<Vec<_>>(),"incomplete":incomplete,"source_character_budget":limit,"resource_behavior":{"allocation":"Text operations, list construction/growth/cloning, and owned error values may allocate; transitive costs and bounds are not analyzed","deep_copies":"only explicit library operations","external_behavior":"HTTP adapter is trusted native code"}}),
-    )
+    let mut report = json!({"revision":revision(source),"functions":functions,"types":program.types,"holes":analysis.holes,"tests":program.tests.iter().map(|t|&t.name).collect::<Vec<_>>(),"incomplete":incomplete,"source_character_budget":limit,"resource_behavior":{"allocation":"Text operations, list construction/growth/cloning, and owned error values may allocate; transitive costs and bounds are not analyzed","deep_copies":"only explicit library operations","external_behavior":"HTTP adapter is trusted native code"}});
+    if let Some(name) = selected {
+        report["affected_tests"] = json!(impact::affected(analysis, &BTreeSet::from([name])));
+    }
+    Ok(report)
 }
 fn edit(path: &Path, source: &str, program: &Program, args: &[String]) -> Result<Value> {
     edit_context(path, source, program, args, None)
@@ -572,6 +724,12 @@ fn edit_context(
         }
         let owner = context.and_then(|c| c.at(function.body_start));
         if let Some(owner) = owner {
+            if owner.dependency {
+                return Err(
+                    "package_protected: edit vendored sources explicitly and refresh keel.lock"
+                        .into(),
+                );
+            }
             if owner.protected {
                 return Err("acceptance_protected: declarations in manifest test files cannot be structurally edited".into());
             }
@@ -599,8 +757,8 @@ fn edit_context(
         );
         }
         // Parse in isolation first: reject attempts to escape the body and inject declarations.
-        let wrapper = format!("fn placeholder() {body}");
-        let parsed = syntax::parse(&wrapper)
+        let wrapper = format!("{}{body}", &source[function.start..function.body_start]);
+        let parsed = syntax::parse_with_types(&wrapper, program.types.clone())
             .map_err(|d| format!("invalid replacement body: {}", d.message))?;
         if parsed.functions.len() != 1
             || !parsed.tests.is_empty()
@@ -633,7 +791,6 @@ fn edit_context(
     };
     let evidence = if run == "affected_checks_and_tests" {
         let mut options = test_options(args)?;
-        options.filter = None;
         options.replay = None;
         let evidence = run_tests(&candidate, &new_program, &analysis, &options)?;
         if evidence["status"] != "TESTED" {
@@ -720,12 +877,12 @@ fn review(source: &str, program: &Program, args: &[String]) -> Result<Value> {
     let names: BTreeSet<_> = before.keys().chain(after.keys()).copied().collect();
     let test_changes:Vec<_>=names.into_iter().filter(|name|before.get(name)!=after.get(name)).map(|name|json!({"test":name,"added":!before.contains_key(name),"removed":!after.contains_key(name),"acceptance_review_required":true})).collect();
     Ok(
-        json!({"revision":revision(source),"base_revision":revision(&old_source),"changes":changes,"test_changes":test_changes,"test_declarations_before":old.tests.len(),"test_declarations_after":program.tests.len(),"assurance":"UNKNOWN: review does not run tests or prove behavior","limitations":["test comparisons are textual, not semantic","resource estimates and transitive impact are not computed"]}),
+        json!({"revision":revision(source),"base_revision":revision(&old_source),"changes":changes,"types_changed":old.types!=program.types,"test_changes":test_changes,"test_declarations_before":old.tests.len(),"test_declarations_after":program.tests.len(),"assurance":"UNKNOWN: review does not run tests or prove behavior","limitations":["test comparisons are textual, not semantic","resource estimates and transitive impact are not computed"]}),
     )
 }
 fn usage() {
     terminal::document(
-        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT] [--value N]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
+        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel lock PROJECT [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--profile] [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [--profile] [--target native|wasm] [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--profile] [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--profile] [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
     );
 }
 fn execute() -> Result<i32> {
@@ -792,6 +949,13 @@ fn execute() -> Result<i32> {
             return Err("usage: keel api BUILTIN [--json]".into());
         }
         let name = &args[1];
+        if name == "test.reach" {
+            report(
+                &json!({"name":name,"parameters":[["declared Text literal","Read"]],"result":"Unit","test_only":true,"requires":"model with reaches targets","trusted_host_adapter":false}),
+                args.iter().any(|a| a == "--json"),
+            );
+            return Ok(0);
+        }
         if name == "parallel.map"
             || name == "http.serve"
             || name == "http.serve_app"
@@ -811,10 +975,26 @@ fn execute() -> Result<i32> {
         }
         let signature = check::builtin(name)
             .ok_or("unknown builtin; use keel agent spec stdlib or keel agent spec language")?;
-        report(
-            &json!({"name":name,"parameters":signature.params,"result":signature.result,"effects":signature.effects,"trusted_host_adapter":true}),
-            args.iter().any(|a| a == "--json"),
-        );
+        let mut api = json!({"name":name,"parameters":signature.params,"result":signature.result,"effects":signature.effects,"trusted_host_adapter":true});
+        if name == "task.scope" {
+            api["parameters"][1] = json!([
+                "pure fn(Int, Int) -> enum { Yield(Int), Done(Int), Cancel(Text) }",
+                "Worker"
+            ]);
+            api["arguments"] = json!(["input", "worker", "width", "steps", "seed", "output"]);
+            api["max_workers"] = json!(4);
+        }
+        if name.starts_with("test.") {
+            api["test_only"] = json!(true);
+            let fixture = signature.effects[0].trim_start_matches("test.");
+            api["requires"] = json!(format!("test or property with {fixture}"));
+            api["trusted_host_adapter"] = json!(false);
+        }
+        if name == "test.advance_clock" {
+            api["requires"] =
+                json!("test or property with clock(START_MS); nonnegative delta in milliseconds");
+        }
+        report(&api, args.iter().any(|a| a == "--json"));
         return Ok(0);
     }
     cli::default_project(&mut args);
@@ -823,6 +1003,12 @@ fn execute() -> Result<i32> {
     let path = PathBuf::from(args.get(1).ok_or("expected source file")?);
     let json_output = args.iter().any(|a| a == "--json");
     let mut progress = terminal::Progress::new(json_output, "Loading project");
+    if command == "lock" {
+        let value = project::Project::lock(&path)?;
+        progress.finish();
+        report(&value, json_output);
+        return Ok(0);
+    }
     if command == "init" {
         progress.stage("Initializing project");
         let value = project::init(&path)?;
@@ -830,7 +1016,10 @@ fn execute() -> Result<i32> {
         report(&value, json_output);
         return Ok(0);
     }
+    let profile = args.iter().any(|a| a == "--profile");
+    let start = Instant::now();
     let project = project::Project::load(&path)?;
+    let loaded = Instant::now();
     let source = &project.source;
     progress.stage("Checking types and ownership");
     let (program, analysis) = match checked(source) {
@@ -842,6 +1031,7 @@ fn execute() -> Result<i32> {
             return Ok(1);
         }
     };
+    let checked_at = Instant::now();
     progress.stage(match command.as_str() {
         "lint" => "Linting bindings and effects",
         "fmt" => "Formatting source",
@@ -865,10 +1055,15 @@ fn execute() -> Result<i32> {
         ),
         "fmt" => {
             let mut changed = Vec::new();
+            let mut types = Vec::new();
             for part in &project.parts {
+                if part.dependency {
+                    continue;
+                }
                 let formatted = format::source(&part.source);
-                syntax::parse(&formatted)
-                    .map_err(|d| format!("formatter produced invalid syntax: {}", d.message))?;
+                types = syntax::parse_with_types(&formatted, types)
+                    .map_err(|d| format!("formatter produced invalid syntax: {}", d.message))?
+                    .types;
                 if formatted != part.source {
                     changed.push((part, formatted));
                 }
@@ -893,7 +1088,28 @@ fn execute() -> Result<i32> {
             }
             json!({"status":if check_only && !changed.is_empty(){"FAILED"}else{"FORMATTED"},"changed":changed.iter().map(|(p,_)|&p.path).collect::<Vec<_>>(),"check_only":check_only,"message":"Conservative indentation/whitespace formatting; string bytes and comments preserved."})
         }
+        "build" if option(&args, "--target")?.as_deref() == Some("wasm") => {
+            if !analysis.holes.is_empty() {
+                return Err("Wasm builds reject unresolved holes".into());
+            }
+            if args
+                .iter()
+                .any(|a| matches!(a.as_str(), "--emit-c" | "--incremental" | "--profile"))
+            {
+                return Err("Wasm does not support --emit-c, --profile or --incremental".into());
+            }
+            let output = PathBuf::from(
+                option(&args, "-o")?.unwrap_or_else(|| format!("build/{}.wasm", project.name)),
+            );
+            files::protect(&output, &project.inputs)?;
+            let (bytes, exports) = wasm::emit(&program, &analysis)?;
+            files::atomic_write(&output, &bytes, None)?;
+            json!({"status":"BUILT","backend":"WebAssembly","binary":output,"bytes":bytes.len(),"exports":exports,"revision":revision(source),"contracts":"ENFORCED"})
+        }
         "build" | "run" => {
+            if option(&args, "--target")?.is_some_and(|v| v != "native") {
+                return Err("--target must be native or wasm".into());
+            }
             if !analysis.holes.is_empty() {
                 progress.finish();
                 report(
@@ -931,7 +1147,26 @@ fn execute() -> Result<i32> {
                     return Err("binary and emitted C outputs must be distinct".into());
                 }
             }
-            compile(&program, &analysis, false, &output, emit_c.as_deref())?;
+            let incremental = if args.iter().any(|a| a == "--incremental") {
+                Some(cache::compile(
+                    &program,
+                    &analysis,
+                    false,
+                    &output,
+                    emit_c.as_deref(),
+                    profile,
+                )?)
+            } else {
+                compile_mode(
+                    &program,
+                    &analysis,
+                    false,
+                    &output,
+                    emit_c.as_deref(),
+                    profile,
+                )?;
+                None
+            };
             if command == "run" {
                 progress.finish();
                 let status = Command::new(fs::canonicalize(&output).map_err(|e| e.to_string())?)
@@ -940,12 +1175,16 @@ fn execute() -> Result<i32> {
                     .map_err(|e| e.to_string())?;
                 return Ok(status.code().unwrap_or(1));
             }
-            json!({"status":"BUILT","revision":revision(source),"binary":output,"backend":"C11 → system native compiler","contracts":"ENFORCED"})
+            let mut result = json!({"status":"BUILT","revision":revision(source),"binary":output,"backend":"C11 → system native compiler","contracts":"ENFORCED"});
+            if let Some(build) = incremental {
+                result["build"] = build;
+            }
+            result
         }
         "test" => test_engine(source, &program, &analysis, &args)?,
         "edit" => {
             if project.manifest.is_none() && project.parts[0].protected {
-                return Err("acceptance_protected: this file is listed in its containing project's acceptance tests".into());
+                return Err("acceptance_protected: this file is listed in its containing project's acceptance tests or dependencies".into());
             }
             if project.manifest.is_some() {
                 edit_context(&path, source, &program, &args, Some(&project))?
@@ -966,10 +1205,23 @@ fn execute() -> Result<i32> {
                 .filter(|(i, _)| i.abs_diff(d.line - 1) <= 2)
                 .map(|(i, line)| json!({"line":i+1,"source":line}))
                 .collect::<Vec<_>>();
-            json!({"revision":revision(source),"offset":offset,"line":d.line,"column":d.column,"context":lines,"function":program.functions.iter().find(|f|offset>=f.start && offset<f.end).map(|f|&f.name),"message":"Source context only; v0 does not record expression traces."})
+            json!({"revision":revision(source),"offset":offset,"line":d.line,"column":d.column,"context":lines,"function":program.functions.iter().find(|f|offset>=f.start && offset<f.end).map(|f|&f.name),"message":"Use test --filter NAME --trace for a reference execution trace."})
         }
         _ => return Err(format!("unknown command '{command}'; use keel --help")),
     };
+    if profile {
+        let end = Instant::now();
+        value["timing_us"] = json!({"load":(loaded-start).as_micros(),"parse_and_check":(checked_at-loaded).as_micros(),"command":(end-checked_at).as_micros(),"total":(end-start).as_micros()});
+    }
+    let packages = project
+        .parts
+        .iter()
+        .filter(|p| p.dependency)
+        .map(|p| json!({"path":p.path,"sha256":cache::digest(p.source.as_bytes())}))
+        .collect::<Vec<_>>();
+    if !packages.is_empty() {
+        value["packages"] = json!(packages);
+    }
     project.annotate(&mut value);
     let failed = matches!(
         value["status"].as_str(),

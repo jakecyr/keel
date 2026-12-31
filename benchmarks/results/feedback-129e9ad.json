@@ -1,0 +1,363 @@
+{
+  "agent_cost": "UNKNOWN",
+  "arch": "arm64",
+  "cc": "Apple clang version 21.0.0 (clang-2100.5.3.3)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: [compiler-bin]",
+  "compiler_sha256": {
+    "after": "ff6e0e41b8c80c756de23998e6003b4a666aedf33d7ccfcd58c86b048d49e20b",
+    "before": "25fac47c87a1ab1ea89ce5ef1f0a417744cd6f2aba14a601dc5d2f3a1ab0bc87"
+  },
+  "cpu": "Apple M5 Pro",
+  "cpu_count": 15,
+  "git_base": "129e9ad1d954e6b59a554b8c83897033d5c770bb",
+  "git_status": "",
+  "kind": "scripted Keel feedback and runtime comparison",
+  "list_size_trials_modulus": {
+    "early": [
+      16385,
+      20000000,
+      4
+    ],
+    "large": [
+      16385,
+      32770,
+      32770
+    ],
+    "small": [
+      8,
+      20000000,
+      16
+    ]
+  },
+  "measure_sha256": "49998b84d0d4d3b9d30ad15754d4bfb9e078a0fccfc82f69ee9a79e131b8eabd",
+  "native_flags": "-std=c11 -O2 -g",
+  "order_seed": 42,
+  "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "properties": 200,
+  "python": "3.15.2",
+  "repeats": 11,
+  "runs_ms": {
+    "affected_after": [
+      237.2204,
+      131.325,
+      140.2829,
+      133.6326,
+      127.1358,
+      126.507,
+      125.6506,
+      121.6013,
+      129.3011,
+      126.6794,
+      132.593
+    ],
+    "early_after": [
+      15.3882,
+      16.4779,
+      13.9929,
+      12.4547,
+      14.0475,
+      13.7017,
+      15.7957,
+      13.0796,
+      12.1084,
+      15.3863,
+      12.7056
+    ],
+    "early_before": [
+      24.378,
+      16.4127,
+      19.4311,
+      15.2184,
+      18.9681,
+      15.211,
+      16.0423,
+      17.4891,
+      16.3143,
+      15.1121,
+      18.6077
+    ],
+    "filter_after": [
+      130.001,
+      136.5595,
+      131.744,
+      128.0908,
+      126.578,
+      133.1087,
+      135.4429,
+      129.3935,
+      134.9085,
+      135.4752,
+      131.6982
+    ],
+    "filter_before": [
+      702.9595,
+      713.6185,
+      716.8572,
+      707.741,
+      706.2083,
+      714.5783,
+      731.2112,
+      728.8246,
+      713.8194,
+      707.6898,
+      711.4254
+    ],
+    "large_after": [
+      30.8644,
+      28.4569,
+      28.3072,
+      31.9662,
+      30.1023,
+      28.2991,
+      31.9995,
+      28.2775,
+      32.2038,
+      30.514,
+      32.4107
+    ],
+    "large_before": [
+      98.4214,
+      100.0652,
+      92.1277,
+      93.739,
+      93.7806,
+      94.6518,
+      93.8978,
+      93.2048,
+      92.2486,
+      94.8317,
+      97.1404
+    ],
+    "service_edit_after": [
+      2.477,
+      2.5349,
+      2.3712,
+      2.654,
+      2.5658,
+      2.6469,
+      2.5615,
+      2.3819,
+      2.5955,
+      2.5527,
+      2.5916,
+      2.5424,
+      2.6955,
+      2.4647,
+      2.3083,
+      2.2694,
+      2.4361,
+      2.3564,
+      2.3371,
+      2.328,
+      2.3675,
+      2.335
+    ],
+    "service_edit_before": [
+      2.9045,
+      2.9864,
+      2.962,
+      2.9734,
+      3.3755,
+      3.032,
+      2.9333,
+      2.8315,
+      2.931,
+      2.885,
+      2.8829,
+      3.2368,
+      3.2573,
+      3.1625,
+      3.0353,
+      2.8957,
+      2.9048,
+      2.9201,
+      2.9146,
+      2.8849,
+      3.1753,
+      3.1073
+    ],
+    "since_after": [
+      127.9557,
+      133.6567,
+      129.1646,
+      132.5436,
+      130.3684,
+      127.6283,
+      128.0102,
+      128.3224,
+      132.7328,
+      126.3544,
+      125.4384
+    ],
+    "small_after": [
+      14.6224,
+      13.3477,
+      12.6463,
+      15.6148,
+      15.6485,
+      13.3333,
+      12.7673,
+      12.8548,
+      12.9391,
+      15.701,
+      13.6491
+    ],
+    "small_before": [
+      10.8157,
+      10.7392,
+      10.3888,
+      8.6183,
+      9.8135,
+      8.43,
+      8.6832,
+      11.064,
+      9.5116,
+      11.6219,
+      10.9869
+    ]
+  },
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew)",
+  "scope": "One warm-up per CLI/runtime command. Fresh processes, OS cache uncontrolled. Service uses separate processes with an initial check and exact hits before body edits. All observations must pass.",
+  "script_sha256": "85d4d38cda4e74cf672cf9749202690c686d84dbe64343727269f610370788a7",
+  "service_declarations": 2500,
+  "service_stats": {
+    "after": [
+      {
+        "cache_entries": 2,
+        "cache_estimated_bytes": 51940096,
+        "cache_limit_bytes": 67108864,
+        "hits": 11,
+        "incrementality": "whole-source parse; reuse unchanged declaration checks with identical function headers",
+        "misses": 12,
+        "reused_declarations": 27500
+      },
+      {
+        "cache_entries": 2,
+        "cache_estimated_bytes": 51940096,
+        "cache_limit_bytes": 67108864,
+        "hits": 11,
+        "incrementality": "whole-source parse; reuse unchanged declaration checks with identical function headers",
+        "misses": 12,
+        "reused_declarations": 27500
+      }
+    ],
+    "before": [
+      {
+        "cache_entries": 2,
+        "cache_estimated_bytes": 51940096,
+        "cache_limit_bytes": 67108864,
+        "hits": 11,
+        "incrementality": "whole-source snapshots; no declaration-level invalidation yet",
+        "misses": 12
+      },
+      {
+        "cache_entries": 2,
+        "cache_estimated_bytes": 51940096,
+        "cache_limit_bytes": 67108864,
+        "hits": 11,
+        "incrementality": "whole-source snapshots; no declaration-level invalidation yet",
+        "misses": 12
+      }
+    ]
+  },
+  "source_sha256": {
+    "base.keel": "9ad7dcfe7a2ca281f207ae2483c0cedb28792352472b05acabd12128df248f9c",
+    "early.keel": "a64d8785de04c0f83c9e3240e24cfe53218c7f8502c38f9bcfd21e2bfed39665",
+    "edit_0": "2e33b9e977b17196a28f1c5063c2427e77191c5ff6746db80ce3f45d74a236a4",
+    "edit_1": "8eca0dff8062cfb821eaf70bfdd2a948cb34d99f7f104c4b6cb6270835e149fe",
+    "edit_10": "2de36ae23dc709ed6468c50bce2fc3fe162e989fffa320689fe72334c07aec2b",
+    "edit_11": "0dad5facb2c1a88fb69488b116dcaf05b2f5e9b8babebc8154b4a185bd6992fe",
+    "edit_2": "d9f02cc869bef400d4f7f1dc59f8f59b42841454f39b5833f0816c8f0f01f742",
+    "edit_3": "7e7f4c9d24d550b33eeaf5a13ca297143de03d959417d82d16b0f7eade35a2c8",
+    "edit_4": "2ad40a3563efeb574890367f92f2689a188083862d9f6801fe4042d8940ad0fe",
+    "edit_5": "c35e68158e428433799573a3f0d07ca2a93e2d64d8a4fdd92f4e7b1c4bc9cf12",
+    "edit_6": "5e37978b2ae77d27127dc75e7bf9710c52fc098548031fc24bc2b84e00bea33b",
+    "edit_7": "a17cc19f7bb88756cdd0e72d6e0f3f4176835f919ab9351adb7dc2d95708ec8a",
+    "edit_8": "9c6d98db4d758aebbac13e7ce4125d739130f85fc4d3b2c46cfec318182cdc75",
+    "edit_9": "857cbc3651a4ac654aea86bc20cf0e0987a6b7213bcf1058128dbdebb441d122",
+    "large.keel": "c5cce481e45cf5f34af407a6bd65d77c7492acda337e8b22799d4ff77de6c1c2",
+    "small.keel": "607de5870fe4cd5c1ff5d484f9494419c03275ecf0fdf5946fc56bbe140f318b"
+  },
+  "summary_ms": {
+    "affected_after": {
+      "p50": 129.3011,
+      "p95": 237.2204
+    },
+    "early_after": {
+      "p50": 13.9929,
+      "p95": 16.4779
+    },
+    "early_before": {
+      "p50": 16.4127,
+      "p95": 24.378
+    },
+    "filter_after": {
+      "p50": 131.744,
+      "p95": 136.5595
+    },
+    "filter_before": {
+      "p50": 713.6185,
+      "p95": 731.2112
+    },
+    "large_after": {
+      "p50": 30.514,
+      "p95": 32.4107
+    },
+    "large_before": {
+      "p50": 93.8978,
+      "p95": 100.0652
+    },
+    "service_edit_after": {
+      "p50": 2.4708,
+      "p95": 2.654
+    },
+    "service_edit_before": {
+      "p50": 2.9477,
+      "p95": 3.2573
+    },
+    "since_after": {
+      "p50": 128.3224,
+      "p95": 133.6567
+    },
+    "small_after": {
+      "p50": 13.3477,
+      "p95": 15.701
+    },
+    "small_before": {
+      "p50": 10.3888,
+      "p95": 11.6219
+    }
+  },
+  "utc": "2026-12-31T04:06:49Z",
+  "warmup_ms": {
+    "affected_after": [
+      134.7291
+    ],
+    "early_after": [
+      61.492
+    ],
+    "early_before": [
+      64.5974
+    ],
+    "filter_after": [
+      131.8249
+    ],
+    "filter_before": [
+      705.2827
+    ],
+    "large_after": [
+      86.4478
+    ],
+    "large_before": [
+      154.6061
+    ],
+    "since_after": [
+      134.5333
+    ],
+    "small_after": [
+      61.8167
+    ],
+    "small_before": [
+      55.4409
+    ]
+  }
+}

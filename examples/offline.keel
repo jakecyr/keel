@@ -1,0 +1,60 @@
+// Run with keel test examples/offline.keel --engine both.
+// Tests call the same effectful code that a deployed application calls.
+fn fetch(url: read Text) -> Result<Text, Text> effects { net.connect } {
+    match http.get(url) {
+        Ok(response) => { return result.text_ok(http.body(response)) }
+        Err(_message) => {
+            match http.get(url) {
+                Ok(second) => { return result.text_ok(http.body(second)) }
+                Err(error) => { return result.text_err(text.clone(error)) }
+            }
+        }
+    }
+}
+
+fn refresh() -> Bool effects { env.read, net.connect, fs.write, io.stdout } {
+    match env.get("FEED") {
+        Err(_message) => { return false }
+        Ok(url) => {
+            match fetch(url) {
+                Err(_message) => { return false }
+                Ok(body) => {
+                    match fs.write_text("cache", body) {
+                        Err(_error) => { return false }
+                        Ok(n) => {
+                            io.println(text.from_int(n))
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+test "retry without a live server" with env, net, fs, stdout {
+    let url = "https://feed.invalid/today"
+    test.set_env("FEED", url)
+    test.reply("GET", url, "", result.text_err("timeout"))
+    test.reply("GET", url, "", result.text_ok(http.response(200, "new")))
+    assert refresh()
+    assert fs.read_text("cache") == result.text_ok("new")
+    assert test.stdout() == "3\n"
+}
+
+test "a denied write preserves yesterday's cache" with env, net, fs, stdout {
+    test.file("cache", "old")
+    test.deny_write("cache")
+    test.set_env("FEED", "https://feed.invalid/today")
+    test.reply("GET", "https://feed.invalid/today", "", result.text_ok(http.response(200, "new")))
+    assert !refresh()
+    assert fs.read_text("cache") == result.text_ok("old")
+    assert test.stdout() == ""
+}
+
+test "configuration missing" with env, net, fs, stdout {
+    assert !refresh()
+    assert fs.read_text("cache") == result.text_err("file read failed")
+}
+
+fn main() {}

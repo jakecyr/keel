@@ -1,8 +1,31 @@
 # Collections, optional values, and recoverable parsing
 
 The native compiler supports `List<Int>`, `Option<Int>`, `Result<Int, Text>`, and `Result<Text, Text>`.
-These are concrete built-in types. They do not imply support for arbitrary
-generic arguments, user-defined records, or user-defined tagged unions.
+These built-in containers use concrete payload types.
+
+Declare data types before use, including across files in manifest order.
+`struct Row { name: Text, score: Int }` creates a nominal type. Construct it
+with `Row("Ana", 42)`. `Row.score(row)` reads a scalar. `Row.name(row)` returns
+an owned copy. Use `Row.clone(row)` for a deep copy. A constructor consumes
+owned fields, so pass a local as `take name`. `enum Status { Ready, Bad(Text) }`
+has constructors `Status.Ready()` and `Status.Bad("reason")`. Match all variants,
+using `Ready => { ... }` and `Bad(reason) => { ... }`. Owned match payloads
+are borrowed. Named types use the same read, edit and take rules as lists.
+
+Generic functions infer each type parameter from arguments. Use
+`fn same<T>(a: read T, b: read T) -> Bool { return a == b }` or
+`fn identity<T>(x: take T) -> T { return x }`. Parameters of type T require
+read or take. Scalar callers pass values normally. An owned variable passed
+to a take parameter needs `take`. Type parameters support equality and
+transfer. Arithmetic and field access require concrete types.
+
+Within a result-returning function, `let n = text.parse_int(input)?` binds
+the success value or immediately returns the error through postconditions
+and cleanup. Use `?` only at the end of a let or var initializer. Both
+built-in results and enums declared as `enum Lookup { Ok(Row), Err(Text) }`
+support this form. The enclosing result must have the same error type.
+Tests must handle errors explicitly.
+
 
 ## Owned contiguous integer lists
 
@@ -97,8 +120,24 @@ Bounds checks and integer-overflow checks remain mandatory. Native allocation
 failure terminates with a structured diagnostic. Bounds diagnostics identify
 the failing call's source offset.
 
-The implemented subset does not yet include generic lists, arbitrary records or
-unions, pattern matching on user-defined types, error propagation syntax,
-list-valued property generators/shrinkers, general structured tasks/channels, or capability simulation.
+The implemented subset does not yet include generic lists, recursive records,
+detached tasks, channels or distributed simulation.
+
+Properties can combine generators, as in
+`property "size" (xs in gen.list(min: -2, max: 2, length: 8), flag in gen.bool()) { assert list.len(xs) <= 8 }`.
+The list length ranges from zero through the specified maximum. For a declared
+`struct Point { x: Int, y: Int }` use
+`gen.record(Point, gen.int(min: 0, max: 9), gen.int(min: 0, max: 9))`.
+Supply one generator per field in declaration order. Use `--value N` for a
+single Int property. For all other domains pass the failure's `replay.input`
+as a JSON object using `--input` with an exact `--filter`.
+
+Use `model` in place of `property` to enumerate every input in a small finite
+domain. For operation sequences check invariants after each step. Declare
+required states with `reaches("full")` after the input list and call
+`test.reach("full")` when the state occurs. Missing targets fail a completed
+search. Resource limits or a case cap below the full count give UNKNOWN.
+One replay checks only that input. A complete bounded run is TESTED.
+
 Scoped pure integer `parallel.map` and recoverable text results are implemented;
 see the [standard-library guide](stdlib.md) (`keel agent spec stdlib`).

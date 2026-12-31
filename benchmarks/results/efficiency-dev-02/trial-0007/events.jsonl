@@ -1,4 +1,4 @@
-{"type":"thread.started","thread_id":"01a0ffeb-a8c7-7b32-af85-079b6d51b5e2"}
+{"type":"thread.started","thread_id":"[session---------------------------]"}
 {"type":"turn.started"}
 {"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll build a new list in first-occurrence order, then validate the change through the required workflow.\n"}}
 {"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc './keel agent spec collections'","aggregated_output":"","exit_code":null,"status":"in_progress"}}

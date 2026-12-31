@@ -1,0 +1,11 @@
+fn floor(_score: Int) -> Int { return 10 }
+
+test "separate namespaces" {
+    assert scores.clamp(-1) == 0
+    assert floor(-1) == 10
+    assert parallel.map([-1, 42, 123], scores.clamp) == [0, 42, 100]
+}
+
+fn main() {
+    assert scores.clamp(120) == 100
+}

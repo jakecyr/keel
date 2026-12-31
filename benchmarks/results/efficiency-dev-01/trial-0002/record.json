@@ -23,7 +23,7 @@
     "workspace-write",
     "--skip-git-repo-check",
     "-C",
-    "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-d8hiem5z",
+    "[temporary-workspace----------------------------------------------------------]",
     "--model",
     "gpt-6-astra",
     "-c",
@@ -33,7 +33,7 @@
   "events": [
     {
       "type": "thread.started",
-      "thread_id": "01a0ffe6-df57-70c3-a2e1-0d4731bcb798"
+      "thread_id": "[session---------------------------]"
     },
     {
       "type": "turn.started"
@@ -85,7 +85,7 @@
         "id": "item_2",
         "type": "command_execution",
         "command": "/bin/zsh -lc \"python3 - <<'PY'\nimport json\nrequest = {\\\"base_revision\\\": \\\"r11fad266560e6aa8\\\", \\\"target\\\": \\\"fn:unique\\\", \\\"operation\\\": \\\"replace_body\\\", \\\"source\\\": \\\"{\\\\n    var result = []\\\\n    for value in values {\\\\n        let present = list.contains(result, value)\\\\n        if present == false {\\\\n            list.push(edit result, value)\\\\n        }\\\\n    }\\\\n    return result\\\\n}\\\", \\\"run\\\": \\\"affected_checks_and_tests\\\"}\nwith open('request.json', 'w') as f:\n    json.dump(request, f)\nPY\npython3 workflow.py edit request.json\"",
-        "aggregated_output": "{\"applied\":false,\"candidate\":{\"diagnostics\":[{\"column\":58,\"file\":\"/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-d8hiem5z/solution.keel\",\"file_offset\":57,\"kind\":\"duplicate_name\",\"line\":1,\"message\":\"'result' is reserved or already bound; v0 forbids shadowing\",\"offset\":57}],\"revision\":\"r75be8ffeb8f970a0\",\"status\":\"FAILED\"},\"status\":\"FAILED\"}\n",
+        "aggregated_output": "{\"applied\":false,\"candidate\":{\"diagnostics\":[{\"column\":58,\"file\":\"[temporary-workspace------------------------------------------------------------------]/solution.keel\",\"file_offset\":57,\"kind\":\"duplicate_name\",\"line\":1,\"message\":\"'result' is reserved or already bound; v0 forbids shadowing\",\"offset\":57}],\"revision\":\"r75be8ffeb8f970a0\",\"status\":\"FAILED\"},\"status\":\"FAILED\"}\n",
         "exit_code": 1,
         "status": "failed"
       }
@@ -131,7 +131,7 @@
       }
     }
   ],
-  "events_sha256": "cdd4993f2aefbcb61c2bfe1f9c6007db764a3fc53f12c730a6fa0d91ea94bc5f",
+  "events_sha256": "27c61adcd4ac92bffc1675bc4f4636851d1cb2d8f751bfd240a2d9832eadb549",
   "stderr": "",
   "error": null,
   "elapsed_seconds": 28.383056124992436,
@@ -237,5 +237,9 @@
     "token budget exceeded"
   ],
   "accepted": false,
-  "integrity_sha256": "f867bd8bccf9fb862d9464f684ea2d2193029235d3e135086442515aa987d70e"
+  "publication_redactions": {
+    "original_record_sha256": "f867bd8bccf9fb862d9464f684ea2d2193029235d3e135086442515aa987d70e",
+    "original_events_sha256": "cdd4993f2aefbcb61c2bfe1f9c6007db764a3fc53f12c730a6fa0d91ea94bc5f"
+  },
+  "integrity_sha256": "1d5bdbac0622763413f2cb35dfff72b4438cf55bb3b6f39f0a1a9d50b1bc216e"
 }

@@ -88,6 +88,54 @@ test "first occurrences" {
 }
 ```
 
+## Structs, enums and generic functions
+
+```keel
+struct Count { value: Int }
+enum Parsed { Ok(Count), Err(Text) }
+
+fn parse(text: read Text) -> Parsed {
+    let n = text.parse_int(text)?
+    return Parsed.Ok(Count(n))
+}
+
+fn same<T>(left: read T, right: read T) -> Bool {
+    return left == right
+}
+
+test "parsed count" {
+    match parse("42") {
+        Ok(count) => { assert same(Count.value(count), 42) }
+        Err(_message) => { assert false }
+    }
+}
+```
+
+Declare data types before use, including across files in manifest order.
+`struct Row { name: Text, score: Int }` creates a nominal type. Construct it
+with `Row("Ana", 42)`. `Row.score(row)` reads a scalar. `Row.name(row)` returns
+an owned copy. Use `Row.clone(row)` for a deep copy. A constructor consumes
+owned fields, so pass a local as `take name`. `enum Status { Ready, Bad(Text) }`
+has constructors `Status.Ready()` and `Status.Bad("reason")`. Match all variants,
+using `Ready => { ... }` and `Bad(reason) => { ... }`. Owned match payloads
+are borrowed. Named types use the same read, edit and take rules as lists.
+
+Generic functions infer each type parameter from arguments. Use
+`fn same<T>(a: read T, b: read T) -> Bool { return a == b }` or
+`fn identity<T>(x: take T) -> T { return x }`. Parameters of type T require
+read or take. Scalar callers pass values normally. An owned variable passed
+to a take parameter needs `take`. Type parameters support equality and
+transfer. Arithmetic and field access require concrete types.
+
+Within a result-returning function, `let n = text.parse_int(input)?` binds
+the success value or immediately returns the error through postconditions
+and cleanup. Use `?` only at the end of a let or var initializer. Both
+built-in results and enums declared as `enum Lookup { Ok(Row), Err(Text) }`
+support this form. The enclosing result must have the same error type.
+Tests must handle errors explicitly.
+
+See [data.keel](examples/data.keel) for nested typed errors.
+
 ## Recoverable errors
 
 Handle both arms of Option/Result with `match`. There are no implicit nulls,
@@ -130,13 +178,68 @@ pub fn square(value: Int) -> Int
     return value * value
 }
 
+fn expired(deadline: Int) -> Bool effects { clock.read } {
+    return clock.millis() >= deadline
+}
+
+test "expires at the exact deadline" with clock(99) {
+    assert !expired(100)
+    test.advance_clock(1)
+    assert expired(100)
+}
+
 test "square" { assert square(12) == 144 }
 property "nonnegative" (n in gen.int(min: -1000, max: 1000)) {
     assert square(n) >= 0
 }
 ```
 
-Properties currently support one bounded integer generator. Seeds and budgets
+Use `with clock(START_MS)` on a test or property to replace clock reads throughout
+its calls. The simulated clock starts fresh for each case. Only the test body
+can advance it, using a nonnegative number of milliseconds. This needs no grant.
+
+Use `with fs, env, net, stdout` to run application code against isolated services.
+Request only the fixtures you use. They can combine with `clock(0)`.
+Seed files with `test.file("config", "value")`, deny writes with
+`test.deny_write("config")`, supply variables with `test.set_env("KEY", "value")`
+and read captured output with `test.stdout()`. Queue a transport failure with
+`test.reply("GET", url, "", result.text_err("timeout"))`. Unexpected and
+unused requests fail the test. See `keel agent spec stdlib` for request matching.
+Real processes and listeners are unavailable in tests.
+
+Properties can combine generators, as in
+`property "size" (xs in gen.list(min: -2, max: 2, length: 8), flag in gen.bool()) { assert list.len(xs) <= 8 }`.
+The list length ranges from zero through the specified maximum. For a declared
+`struct Point { x: Int, y: Int }` use
+`gen.record(Point, gen.int(min: 0, max: 9), gen.int(min: 0, max: 9))`.
+Supply one generator per field in declaration order. Use `--value N` for a
+single Int property. For all other domains pass the failure's `replay.input`
+as a JSON object using `--input` with an exact `--filter`.
+
+Use `model` in place of `property` to enumerate every input in a small finite
+domain. For operation sequences check invariants after each step. Declare
+required states with `reaches("full")` after the input list and call
+`test.reach("full")` when the state occurs. Missing targets fail a completed
+search. Resource limits or a case cap below the full count give UNKNOWN.
+One replay checks only that input. A complete bounded run is TESTED.
+
+```keel
+model "light switch" (toggles in gen.list(min: 0, max: 1, length: 4)) reaches("lit") {
+    var light = false
+    var presses = 0
+    for toggle in toggles {
+        if toggle == 1 {
+            light = !light
+            presses = presses + 1
+        }
+        assert light == (presses % 2 == 1)
+        if light { test.reach("lit") }
+    }
+}
+```
+
+See [model.keel](examples/model.keel) for a record property and queue.
+Seeds and budgets
 are explicit; failures may be shrunk and replayed. Independent specifications
 and approved acceptance assertions must not be weakened to pass a change.
 
@@ -171,16 +274,55 @@ Use `text.clone` to return either payload. Host calls require separate exact
 launcher policy). The [Jev example](examples/jev/README.md) queries an API and
 uses a decoded JSON answer with no hand-written JSON parser.
 
+Use `task.scope(input, step, width, budget, seed, edit output)` for bounded
+work that can yield or cancel. Pass two different integer lists. Declare
+`enum Step { Yield(Int), Done(Int), Cancel(Text) }` and a pure worker
+`fn step(id: Int, state: Int) -> Step`. The initial state comes from
+`input[id]`. Yield requeues the next state. Done provides the final value.
+Cancel returns its error to the caller after the current group joins.
+
+On success the call returns `result.ok(steps)` and replaces output in input
+order. On error output stays unchanged. Width is 1–4, budget is 0–100000
+worker calls, and input holds at most 4096 tasks. Seed sets the initial
+shuffle. The native executable runs concurrent workers. Both test engines
+use deterministic scheduling. A step must return to observe cancellation.
+
+Use `list.count(xs, key)` for integer matches and `text.count_byte(text, byte)`
+for UTF-8 bytes. Native builds use SIMD on supported targets. Run
+`keel test . --engine both --profile --json` for timings and evaluator counters
+or `keel run . --profile` for native calls and allocation requests on stderr.
+
+Build a WebAssembly library with
+`keel build examples/kernels.keel --target wasm -o build/kernels.wasm`.
+Top-level `pub fn` declarations become exports. Keel checks the entire
+source, then lowers reachable pure functions with concrete Int, Bool or Unit
+results and scalar parameters. Use JavaScript BigInt for Int and 0 or 1
+for Bool. No runtime imports or main function are required. Assertions,
+contracts, overflow and invalid division trap. Host calls, containers,
+generic functions and user-defined data in the export graph are unsupported.
+
 ## Projects and agent workflow
 
 `keel init` scaffolds the current directory; `keel init NAME` creates a directory.
-`keel.json` explicitly lists complete source/test files in one namespace; it is
-not a module or package manager. No dependencies are downloaded during builds.
+A local package groups functions under a namespace. For example,
+`package scores { pub fn twice(n: Int) -> Int { return n * 2 } }`
+exports `scores.twice`. Other functions in the block are private.
+Inside the block, ordinary function calls resolve in the same package.
+
+To use a separate package file, add
+`"dependencies": {"scores": "vendor/scores.keel"}` to `keel.json`.
+Review the source before running `keel lock .` to pin it in `keel.lock`.
+Commit both files and the package source. A missing or changed pin stops
+validation. Never relock an unexpected change to make a test pass.
+There are no registry downloads or build scripts.
+
+See [examples/packages](examples/packages) for the full layout.
 
 ```sh
 keel fmt --check
 keel check
 keel lint --deny-warnings
+keel test --affected-by greet --engine reference --json  # Starter project
 keel test --engine both
 keel build
 ```
@@ -212,8 +354,8 @@ before granting executable authority or launching generated code.
 
 ## Not implemented
 
-General records/unions/generics, modules/packages, shared ownership, closures,
-general structured tasks/channels, capability simulation, formal proofs, and Cranelift are
+Generic or recursive data types, registry packages, shared ownership, closures,
+detached tasks, channels, distributed simulation, formal proofs, and Cranelift are
 not supported. Native compilation currently lowers through C and your system C
 compiler. The HTTP host is an example, not a production web framework.
 
