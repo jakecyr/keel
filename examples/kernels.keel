@@ -3,8 +3,8 @@ package math {
 }
 
 pub fn sum_squares(n: Int) -> Int
-    requires n >= 0 && n <= 1000
-    ensures result >= 0
+requires n >= 0 && n <= 1000
+ensures result >= 0
 {
     var i = 1
     var total = 0

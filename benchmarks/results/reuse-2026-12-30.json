@@ -1,0 +1,497 @@
+{
+  "kind": "Local scripted Keel CLI. Edit 0 starts with an empty private cache and is excluded from medians.",
+  "functions_with_properties": 200,
+  "order_seed": 42,
+  "repeats": 11,
+  "commands": {
+    "build": [
+      "keel",
+      "build",
+      "input.keel",
+      "-o",
+      "app",
+      "--json"
+    ],
+    "test": [
+      "keel",
+      "test",
+      "input.keel",
+      "--engine",
+      "both",
+      "--seed",
+      "42",
+      "--cases",
+      "100",
+      "--json"
+    ],
+    "incremental": [
+      "keel",
+      "build",
+      "input.keel",
+      "-o",
+      "app",
+      "--incremental",
+      "--json"
+    ],
+    "reuse": [
+      "keel",
+      "test",
+      "input.keel",
+      "--engine",
+      "both",
+      "--seed",
+      "42",
+      "--cases",
+      "100",
+      "--reuse-tests",
+      "--json"
+    ]
+  },
+  "compiler_sha256": "ff6e0e41b8c80c756de23998e6003b4a666aedf33d7ccfcd58c86b048d49e20b",
+  "head": "6afe6e807818384d746e2dc383319ff2ee13fa1e",
+  "compiler_sources_diff": "",
+  "os": "macOS-27.2.1-arm64-arm-64bit-Mach-O",
+  "cpu": "arm",
+  "cc": "Apple clang version 21.0.0 (clang-2100.5.3.3)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13) (Homebrew)",
+  "median_ms": {
+    "build": 139.029084,
+    "test": 1381.945042,
+    "incremental": 113.822958,
+    "reuse": 145.227708
+  },
+  "samples": [
+    {
+      "mode": "build",
+      "edit": 0,
+      "ms": 278.129916,
+      "status": "BUILT",
+      "revision": "r08ee49616142975a",
+      "source_sha256": "ee54088415f353340cb62c9e25a9a28f908aadc2ed29f47d1267269e3c283ab2"
+    },
+    {
+      "mode": "reuse",
+      "edit": 0,
+      "ms": 2111.984,
+      "status": "TESTED",
+      "revision": "r08ee49616142975a",
+      "source_sha256": "ee54088415f353340cb62c9e25a9a28f908aadc2ed29f47d1267269e3c283ab2",
+      "reused_tests": 0
+    },
+    {
+      "mode": "test",
+      "edit": 0,
+      "ms": 1410.611167,
+      "status": "TESTED",
+      "revision": "r08ee49616142975a",
+      "source_sha256": "ee54088415f353340cb62c9e25a9a28f908aadc2ed29f47d1267269e3c283ab2",
+      "reused_tests": 0
+    },
+    {
+      "mode": "incremental",
+      "edit": 0,
+      "ms": 1251.1325,
+      "status": "BUILT",
+      "revision": "r08ee49616142975a",
+      "source_sha256": "ee54088415f353340cb62c9e25a9a28f908aadc2ed29f47d1267269e3c283ab2",
+      "compiled_objects": 30,
+      "reused_objects": 0
+    },
+    {
+      "mode": "test",
+      "edit": 1,
+      "ms": 1399.715917,
+      "status": "TESTED",
+      "revision": "r7b527ec160726424",
+      "source_sha256": "54e824e489977d1c63a3a48ba1a5f6b3bfacf3dc573347148485fa1f94adfe35",
+      "reused_tests": 0
+    },
+    {
+      "mode": "build",
+      "edit": 1,
+      "ms": 141.010292,
+      "status": "BUILT",
+      "revision": "r7b527ec160726424",
+      "source_sha256": "54e824e489977d1c63a3a48ba1a5f6b3bfacf3dc573347148485fa1f94adfe35"
+    },
+    {
+      "mode": "incremental",
+      "edit": 1,
+      "ms": 114.074625,
+      "status": "BUILT",
+      "revision": "r7b527ec160726424",
+      "source_sha256": "54e824e489977d1c63a3a48ba1a5f6b3bfacf3dc573347148485fa1f94adfe35",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "reuse",
+      "edit": 1,
+      "ms": 145.019583,
+      "status": "TESTED",
+      "revision": "r7b527ec160726424",
+      "source_sha256": "54e824e489977d1c63a3a48ba1a5f6b3bfacf3dc573347148485fa1f94adfe35",
+      "reused_tests": 199
+    },
+    {
+      "mode": "reuse",
+      "edit": 2,
+      "ms": 145.151959,
+      "status": "TESTED",
+      "revision": "rd7c9031298013692",
+      "source_sha256": "3c146d6de59809b59f231cbea6562732a21931207a251551845c317a5a5edd13",
+      "reused_tests": 199
+    },
+    {
+      "mode": "build",
+      "edit": 2,
+      "ms": 138.850625,
+      "status": "BUILT",
+      "revision": "rd7c9031298013692",
+      "source_sha256": "3c146d6de59809b59f231cbea6562732a21931207a251551845c317a5a5edd13"
+    },
+    {
+      "mode": "incremental",
+      "edit": 2,
+      "ms": 112.703416,
+      "status": "BUILT",
+      "revision": "rd7c9031298013692",
+      "source_sha256": "3c146d6de59809b59f231cbea6562732a21931207a251551845c317a5a5edd13",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "test",
+      "edit": 2,
+      "ms": 1392.3625,
+      "status": "TESTED",
+      "revision": "rd7c9031298013692",
+      "source_sha256": "3c146d6de59809b59f231cbea6562732a21931207a251551845c317a5a5edd13",
+      "reused_tests": 0
+    },
+    {
+      "mode": "test",
+      "edit": 3,
+      "ms": 1385.107375,
+      "status": "TESTED",
+      "revision": "r11cdcb137c3ce128",
+      "source_sha256": "65eb1646eeeff7b03e20cf15f78787eea8eaa5c88d2ac1acaec9b681a3f1f50b",
+      "reused_tests": 0
+    },
+    {
+      "mode": "build",
+      "edit": 3,
+      "ms": 139.189041,
+      "status": "BUILT",
+      "revision": "r11cdcb137c3ce128",
+      "source_sha256": "65eb1646eeeff7b03e20cf15f78787eea8eaa5c88d2ac1acaec9b681a3f1f50b"
+    },
+    {
+      "mode": "incremental",
+      "edit": 3,
+      "ms": 113.991959,
+      "status": "BUILT",
+      "revision": "r11cdcb137c3ce128",
+      "source_sha256": "65eb1646eeeff7b03e20cf15f78787eea8eaa5c88d2ac1acaec9b681a3f1f50b",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "reuse",
+      "edit": 3,
+      "ms": 145.271209,
+      "status": "TESTED",
+      "revision": "r11cdcb137c3ce128",
+      "source_sha256": "65eb1646eeeff7b03e20cf15f78787eea8eaa5c88d2ac1acaec9b681a3f1f50b",
+      "reused_tests": 199
+    },
+    {
+      "mode": "reuse",
+      "edit": 4,
+      "ms": 145.227708,
+      "status": "TESTED",
+      "revision": "r8c12ce1b70eb6862",
+      "source_sha256": "ba080d57bf1264bd9d26a334273cd61a8166ff304a5348dbe0e702295ba9b2e6",
+      "reused_tests": 199
+    },
+    {
+      "mode": "build",
+      "edit": 4,
+      "ms": 136.755167,
+      "status": "BUILT",
+      "revision": "r8c12ce1b70eb6862",
+      "source_sha256": "ba080d57bf1264bd9d26a334273cd61a8166ff304a5348dbe0e702295ba9b2e6"
+    },
+    {
+      "mode": "test",
+      "edit": 4,
+      "ms": 1379.260292,
+      "status": "TESTED",
+      "revision": "r8c12ce1b70eb6862",
+      "source_sha256": "ba080d57bf1264bd9d26a334273cd61a8166ff304a5348dbe0e702295ba9b2e6",
+      "reused_tests": 0
+    },
+    {
+      "mode": "incremental",
+      "edit": 4,
+      "ms": 110.198291,
+      "status": "BUILT",
+      "revision": "r8c12ce1b70eb6862",
+      "source_sha256": "ba080d57bf1264bd9d26a334273cd61a8166ff304a5348dbe0e702295ba9b2e6",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "build",
+      "edit": 5,
+      "ms": 139.819166,
+      "status": "BUILT",
+      "revision": "rd3bae910dd1c5914",
+      "source_sha256": "3d68b16c6aac9882c2e44b5cd684e793d90c03efb978467dea6e466fc5ce6c43"
+    },
+    {
+      "mode": "reuse",
+      "edit": 5,
+      "ms": 147.776959,
+      "status": "TESTED",
+      "revision": "rd3bae910dd1c5914",
+      "source_sha256": "3d68b16c6aac9882c2e44b5cd684e793d90c03efb978467dea6e466fc5ce6c43",
+      "reused_tests": 199
+    },
+    {
+      "mode": "test",
+      "edit": 5,
+      "ms": 1382.249416,
+      "status": "TESTED",
+      "revision": "rd3bae910dd1c5914",
+      "source_sha256": "3d68b16c6aac9882c2e44b5cd684e793d90c03efb978467dea6e466fc5ce6c43",
+      "reused_tests": 0
+    },
+    {
+      "mode": "incremental",
+      "edit": 5,
+      "ms": 110.689792,
+      "status": "BUILT",
+      "revision": "rd3bae910dd1c5914",
+      "source_sha256": "3d68b16c6aac9882c2e44b5cd684e793d90c03efb978467dea6e466fc5ce6c43",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "incremental",
+      "edit": 6,
+      "ms": 113.345042,
+      "status": "BUILT",
+      "revision": "r08c945754c538dfa",
+      "source_sha256": "44c0abff7117410c426ceb0c5c453b6e39e7d06bd4ff38df9c6c26d5868e0d32",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "build",
+      "edit": 6,
+      "ms": 139.029084,
+      "status": "BUILT",
+      "revision": "r08c945754c538dfa",
+      "source_sha256": "44c0abff7117410c426ceb0c5c453b6e39e7d06bd4ff38df9c6c26d5868e0d32"
+    },
+    {
+      "mode": "reuse",
+      "edit": 6,
+      "ms": 147.379334,
+      "status": "TESTED",
+      "revision": "r08c945754c538dfa",
+      "source_sha256": "44c0abff7117410c426ceb0c5c453b6e39e7d06bd4ff38df9c6c26d5868e0d32",
+      "reused_tests": 199
+    },
+    {
+      "mode": "test",
+      "edit": 6,
+      "ms": 1375.727625,
+      "status": "TESTED",
+      "revision": "r08c945754c538dfa",
+      "source_sha256": "44c0abff7117410c426ceb0c5c453b6e39e7d06bd4ff38df9c6c26d5868e0d32",
+      "reused_tests": 0
+    },
+    {
+      "mode": "build",
+      "edit": 7,
+      "ms": 135.115042,
+      "status": "BUILT",
+      "revision": "r2861d0cdfc85ab30",
+      "source_sha256": "844828011398f4dff04a94f5c76bde776f47464f6bb3bc8c6efc9425ec52b4af"
+    },
+    {
+      "mode": "reuse",
+      "edit": 7,
+      "ms": 146.038042,
+      "status": "TESTED",
+      "revision": "r2861d0cdfc85ab30",
+      "source_sha256": "844828011398f4dff04a94f5c76bde776f47464f6bb3bc8c6efc9425ec52b4af",
+      "reused_tests": 199
+    },
+    {
+      "mode": "test",
+      "edit": 7,
+      "ms": 1390.065541,
+      "status": "TESTED",
+      "revision": "r2861d0cdfc85ab30",
+      "source_sha256": "844828011398f4dff04a94f5c76bde776f47464f6bb3bc8c6efc9425ec52b4af",
+      "reused_tests": 0
+    },
+    {
+      "mode": "incremental",
+      "edit": 7,
+      "ms": 113.822958,
+      "status": "BUILT",
+      "revision": "r2861d0cdfc85ab30",
+      "source_sha256": "844828011398f4dff04a94f5c76bde776f47464f6bb3bc8c6efc9425ec52b4af",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "incremental",
+      "edit": 8,
+      "ms": 112.176042,
+      "status": "BUILT",
+      "revision": "r5e94ee3b648a7e5a",
+      "source_sha256": "8b6c2f177e0f62a0d6d1369af2a81135b8529c34b35cb55ee962c638c18c3eea",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "test",
+      "edit": 8,
+      "ms": 1381.945042,
+      "status": "TESTED",
+      "revision": "r5e94ee3b648a7e5a",
+      "source_sha256": "8b6c2f177e0f62a0d6d1369af2a81135b8529c34b35cb55ee962c638c18c3eea",
+      "reused_tests": 0
+    },
+    {
+      "mode": "reuse",
+      "edit": 8,
+      "ms": 158.853583,
+      "status": "TESTED",
+      "revision": "r5e94ee3b648a7e5a",
+      "source_sha256": "8b6c2f177e0f62a0d6d1369af2a81135b8529c34b35cb55ee962c638c18c3eea",
+      "reused_tests": 199
+    },
+    {
+      "mode": "build",
+      "edit": 8,
+      "ms": 141.859583,
+      "status": "BUILT",
+      "revision": "r5e94ee3b648a7e5a",
+      "source_sha256": "8b6c2f177e0f62a0d6d1369af2a81135b8529c34b35cb55ee962c638c18c3eea"
+    },
+    {
+      "mode": "reuse",
+      "edit": 9,
+      "ms": 141.214625,
+      "status": "TESTED",
+      "revision": "rc3c32a724e4bc954",
+      "source_sha256": "b21ebd768eb28fc7d31b5eb58c8158b7f6ddeab2467d9ac800bc818c2428792c",
+      "reused_tests": 199
+    },
+    {
+      "mode": "incremental",
+      "edit": 9,
+      "ms": 114.775875,
+      "status": "BUILT",
+      "revision": "rc3c32a724e4bc954",
+      "source_sha256": "b21ebd768eb28fc7d31b5eb58c8158b7f6ddeab2467d9ac800bc818c2428792c",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "build",
+      "edit": 9,
+      "ms": 136.554458,
+      "status": "BUILT",
+      "revision": "rc3c32a724e4bc954",
+      "source_sha256": "b21ebd768eb28fc7d31b5eb58c8158b7f6ddeab2467d9ac800bc818c2428792c"
+    },
+    {
+      "mode": "test",
+      "edit": 9,
+      "ms": 1361.160833,
+      "status": "TESTED",
+      "revision": "rc3c32a724e4bc954",
+      "source_sha256": "b21ebd768eb28fc7d31b5eb58c8158b7f6ddeab2467d9ac800bc818c2428792c",
+      "reused_tests": 0
+    },
+    {
+      "mode": "build",
+      "edit": 10,
+      "ms": 135.881084,
+      "status": "BUILT",
+      "revision": "rc5af2c8ac686538c",
+      "source_sha256": "9076c97708d0f078110631cff549c003043ae24583a22d1b6122722441c17cfc"
+    },
+    {
+      "mode": "incremental",
+      "edit": 10,
+      "ms": 113.89075,
+      "status": "BUILT",
+      "revision": "rc5af2c8ac686538c",
+      "source_sha256": "9076c97708d0f078110631cff549c003043ae24583a22d1b6122722441c17cfc",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "test",
+      "edit": 10,
+      "ms": 1364.915958,
+      "status": "TESTED",
+      "revision": "rc5af2c8ac686538c",
+      "source_sha256": "9076c97708d0f078110631cff549c003043ae24583a22d1b6122722441c17cfc",
+      "reused_tests": 0
+    },
+    {
+      "mode": "reuse",
+      "edit": 10,
+      "ms": 144.727625,
+      "status": "TESTED",
+      "revision": "rc5af2c8ac686538c",
+      "source_sha256": "9076c97708d0f078110631cff549c003043ae24583a22d1b6122722441c17cfc",
+      "reused_tests": 199
+    },
+    {
+      "mode": "test",
+      "edit": 11,
+      "ms": 1380.42725,
+      "status": "TESTED",
+      "revision": "r2790b96411e61976",
+      "source_sha256": "525250d06f5106a0df4b5002b922183b35953223bb07ed925393f2288304831e",
+      "reused_tests": 0
+    },
+    {
+      "mode": "incremental",
+      "edit": 11,
+      "ms": 117.448584,
+      "status": "BUILT",
+      "revision": "r2790b96411e61976",
+      "source_sha256": "525250d06f5106a0df4b5002b922183b35953223bb07ed925393f2288304831e",
+      "compiled_objects": 1,
+      "reused_objects": 29
+    },
+    {
+      "mode": "build",
+      "edit": 11,
+      "ms": 139.994,
+      "status": "BUILT",
+      "revision": "r2790b96411e61976",
+      "source_sha256": "525250d06f5106a0df4b5002b922183b35953223bb07ed925393f2288304831e"
+    },
+    {
+      "mode": "reuse",
+      "edit": 11,
+      "ms": 136.243292,
+      "status": "TESTED",
+      "revision": "r2790b96411e61976",
+      "source_sha256": "525250d06f5106a0df4b5002b922183b35953223bb07ed925393f2288304831e",
+      "reused_tests": 199
+    }
+  ]
+}

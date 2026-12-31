@@ -293,3 +293,23 @@ The runner uses the documented [Codex non-interactive JSON event interface](http
 with workspace-write sandboxing, ephemeral sessions, ignored user configuration and
 no approval escalation. Model selection is pinned by argument; backend identity and
 provider defaults are not independently attested.
+
+## Measure local reuse
+
+```sh
+cargo build --release --locked
+python3 benchmarks/reuse.py --output target/reuse.json
+```
+
+The [recorded run](results/reuse-2026-12-30.json) measures release Keel on
+200 independent functions and 200 properties, each with 100 cases per engine
+and seed 42. The harness uses a temporary cache, a new CLI process per sample
+and one fixed-width function body edit per round. Each round shuffles the four
+commands with a seeded PRNG. Edit zero starts with no cached objects or results.
+Keep it separate from the medians. The harness validates all reports and runs
+each executable outside the timed build. A failed command aborts the comparison.
+
+The warm native comparison includes relinking. The warm test comparison
+includes 199 historical passes and one freshly executed property. It measures
+development feedback for an isolated edit. Use a fresh full run for acceptance.
+No agents or competing languages participate. See the [analysis](../docs/blood-comparison.md#what-local-reuse-saves).

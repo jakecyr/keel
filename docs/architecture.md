@@ -32,6 +32,12 @@ the selected cases; it does not prove semantic equivalence for all programs.
 | `src/syntax.rs` | Lexer, parser, syntax tree, source offsets and diagnostics |
 | `src/check.rs` | Signatures, built-in types, ownership/borrow flow, exhaustive matches, effects, contracts, call graph, hole context |
 | `src/native.rs` | Native lowering through C with explicit temporaries and destruction |
+| `src/data.c`, `src/tasks.c` | Native owned aggregate storage and joined task execution |
+| `src/mock_host.c`, `src/mock_host.rs` | Per-case test services in both engines |
+| `src/generate.rs`, `src/test_input.c` | Structured inputs, finite domains, shrinking and native case decoding |
+| `src/cache.rs` | Local native objects and pass records with distinct invalidation rules |
+| `src/profile.c`, `src/simd.c` | Opt-in native counters and vectorized scans with scalar fallback |
+| `src/wasm.rs` | Import-free WebAssembly lowering for reachable pure scalar functions |
 | `src/runtime.c` | Checked arithmetic, owned Text/List/Result storage, bounds checks, parsing, diagnostics, permission gates, POSIX HTTP host |
 | `src/http_app.c` | Sequential localhost API/static-file host, bounded request framing, root-relative binary asset serving, same-origin checks |
 | `src/process_runtime.c` | Atomic text writes, monotonic clock, exact executable grants, bounded calls and owned background process groups |
@@ -45,7 +51,7 @@ the selected cases; it does not prove semantic equivalence for all programs.
 | `src/format.rs`, `src/lint.rs` | Conservative formatting and unused-binding/effect warnings |
 | `src/*tests.rs`, `tests/` | Compiler, sanitizer, audit, native HTTP, public CLI, and developer/agent workflow regressions |
 
-The C backend is an intentional bootstrap tradeoff. It produces real native executables now and gives access to mature address/undefined-behavior sanitizers, but inherits external compiler latency and platform requirements. C integer undefined behavior is avoided through checked arithmetic helpers. Source expression order is materialized with temporaries rather than inherited from C argument evaluation. There is one backend, and both ordinary builds and tests use the same lowering and runtime semantics.
+The C backend is an intentional bootstrap tradeoff. It produces real native executables now and gives access to mature address/undefined-behavior sanitizers, but inherits external compiler latency and platform requirements. C integer undefined behavior is avoided through checked arithmetic helpers. Source expression order is materialized with temporaries rather than inherited from C argument evaluation. Ordinary builds and native tests share this lowering. A separate WebAssembly backend emits libraries for pure scalar exports and uses traps for arithmetic and contract failures.
 
 ## Agent protocol
 
@@ -91,11 +97,12 @@ bindings and declared effects; it is advisory unless `--deny-warnings` is used.
 JSON lines. Its least-recently-used cache is limited by estimated snapshot bytes,
 not an enforced total process-memory budget. A cache miss still reparses
 the source and rebuilds signatures.
-For a hole-free prior snapshot with byte-identical ordered function headers,
+For a hole-free prior snapshot with matching data definitions and byte-identical ordered function headers,
 unchanged bodies and tests can reuse their successful checks and call edges.
 This works because checking a caller depends only on declared signatures.
-Changed bodies are checked against the complete set of signatures. Native
-artifacts and test outcomes are never reused.
+Changed bodies are checked against the complete set of signatures. CLI flags `--incremental` and `--reuse-tests` enable separate local caches
+for native objects and historical passes. The [invalidation rules](agent-protocol.md#opt-in-local-reuse)
+cover transitive dependencies and identify the original tested revision.
 
 The interface makes protected changes difficult to make accidentally. It cannot secure acceptance criteria against an agent with arbitrary filesystem access. Deployment needs a separate trusted acceptance-test store, launcher policy, and external evaluator.
 
@@ -106,9 +113,11 @@ Int, Bool, and Option<Int> copy by value. Read/edit loans span an entire call,
 including later argument evaluation; `edit` requires exclusive mutable access.
 For loops hold read loans on their input, and matches borrow owned scrutinees
 while payloads are in scope. Cleanup covers normal block exit, replacement, and
-function return. Traps terminate the process without unwinding. These concrete
-container types do not establish support for arbitrary generic ownership,
-records, user-defined unions, shared ownership, closures, or suspension.
+function return. Traps terminate the process without unwinding. Structs and enums own their payloads. Field projection copies an owned
+value, while pattern matching borrows payloads. A propagated error leaves
+through the function's normal postconditions and cleanup. Generic functions
+admit a restricted set of operations. Recursive data, shared ownership and
+escaping closures remain unsupported.
 
 Host primitives have compiler-known types and effects. The HTTP adapter, libc, and selectively linked libcurl/libxml2 are trusted native code. Permission checks constrain the provided primitives, not arbitrary native extensions; v0 exposes no FFI to Keel programs. HTTP request memory is borrowed only during the handler call. Returning that borrow is statically forbidden; response construction allocates owned output.
 
@@ -135,32 +144,28 @@ production lifecycle, or concurrent request execution. Process execution grants
 authorize the selected program and arguments; they are not an OS sandbox or
 automatic attenuation of child authority.
 
-There is no tracing recorder. Diagnostics record kind, source offset, and integer property input. Runtime source offsets require the matching revision; compiler-generated test reports supply it. Raw executable diagnostics alone do not contain an embedded build revision.
+With `--trace` the reference evaluator retains up to 128 recent events for
+one selected test. Direct comparison failures capture each operand once.
+Text, lists and tags use summaries. Match runtime offsets to the source
+revision recorded in the test report. Raw executable diagnostics alone do
+not embed a build revision.
 
 ## Next stages and acceptance gates
 
-1. Extend the independent evaluator/native differential corpus, fuzz the frontend
-   and lowering, and write reviewed ownership/preservation invariants. Existing
-   sanitizer and differential tests are evidence, not a soundness proof.
-2. Add nominal records, user-defined tagged unions, general simple generics,
-   propagation, field-sensitive moves, and generic collection generators/shrinkers.
-   Keep borrowed storage nonescaping; retain explicit clones and mutable loans.
-3. Add incremental parsing, signature-aware invalidation and native caches, measured memory
-   accounting, and a Cranelift backend with checked arithmetic/cleanup parity.
-4. Extend formatting, revision-scoped expression edits, rebasing, module support,
-   external acceptance ownership and atomic multi-file edits. Extend the
-   opt-in affected-test selectors to verified reuse of prior passing evidence.
-   Manifest composition still uses a shared namespace.
-5. Introduce typed capability values, deployment binding, storage/random/network
-   substitution beyond the simulated test clock, state-machine generators, and fault replay.
-6. Extend scoped pure integer parallel maps to general structured concurrency, bounded channels, cancellation, explicit shared
-   immutable ownership, and resource/telemetry reports that distinguish proven,
-   estimated, observed, and unknown behavior.
-7. Add Keel dependency lockfiles, artifact hashes, typed FFI, supported-platform
-   distribution and version compatibility. Rust Cargo dependencies are separate
-   from a future Keel application package system.
-
-General theorem proving, specialized model training, unrestricted metaprogramming, and an optimization-focused second production backend remain deferred.
+1. Expand differential and sanitizer coverage, fuzz both lowerings and review
+   preservation of ownership across propagated errors and nested aggregates.
+2. Explore generic collections, typed decoding and generated variant payloads.
+   Require independent models and domain-preserving shrinkers for each addition.
+3. Measure parsing, signature invalidation, memory and eviction on larger projects.
+   Distinguish warm local feedback from fresh acceptance.
+4. Extend structural edits to expressions and atomic multi-file transactions.
+   Protect requirements independently of the code being changed.
+5. Broaden typed capabilities and simulation beyond the test fixtures. Require
+   an explicit policy for secret-bearing values and external authority.
+6. Test channels and richer task payloads under bounded schedules. Verify cleanup
+   under cancellation and report the limits of cooperative scheduling.
+7. Extend package interfaces, provenance and compatibility. Expand WebAssembly
+   only with independent checks for arithmetic, ownership and cleanup parity.
 
 ## Experiment needed before claiming advantage
 

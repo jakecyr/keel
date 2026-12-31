@@ -10,7 +10,7 @@ guide: `keel agent spec language` works without repository paths or web access.
 
 Source is UTF-8. Identifiers use ASCII letters, digits, and underscores, and cannot start with a digit. `//` comments run to the end of the line. String literals support UTF-8 and `\n`, `\r`, `\t`, `\"`, and `\\` escapes. There is no interpolation.
 
-A file contains complete function, example-test, and property declarations.
+A file contains complete type, function, package, test, property and model declarations.
 `keel.json` can explicitly compose entry, source, and acceptance-test files into
 the project namespace. Each file contains complete declarations. Functions may refer to
 declarations later in the file or in another listed file. Duplicate function or
@@ -199,7 +199,7 @@ function exit. Consuming parameters are destroyed on function exit unless
 transferred. Expression temporaries are destroyed after their enclosing
 statement/condition, except loop inputs and match scrutinees, which remain live
 through their bodies. Traps terminate the process without unwinding cleanup.
-Native execution performs no hidden deep copies. Text uses pointer/length/owned
+Field projection makes an independent copy of owned data. Ordinary read loans avoid deep copies. Text uses pointer/length/owned
 metadata, lists own pointer/length/capacity storage, and Results own their error
 payload. Compiler-generated shallow read copies are borrows. The reference
 evaluator may copy values internally and is not a runtime performance model.

@@ -24,7 +24,13 @@ For several edits use `keel test --since ../baseline --engine both --json` with
 a saved project or source file. Finish with the full suite. See
 [focused validation](agent-protocol.md#focused-validation).
 
-Property-test budgets and replay are explicit:
+Use `--incremental` for native object reuse and `--reuse-tests` for labeled
+prior passes while iterating. Inspect the [cache rules](agent-protocol.md#opt-in-local-reuse)
+before using this evidence. For acceptance, omit both flags. For a structured
+failure, pass the reported `replay.input` object to `--input` with the test
+name and add `--trace --engine both` to see the reference events.
+
+Set explicit property-test budgets and a seed for replay.
 
 ```sh
 keel test . --cases 1000 --seed 42 --timeout-ms 2000 --budget-ms 30000

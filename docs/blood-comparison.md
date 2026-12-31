@@ -26,7 +26,7 @@ The first two commands find and run the tests of `stable_unique` through its
 postcondition. For a change spanning multiple functions, use
 `keel test . --since ../baseline --engine both --json` with a saved copy of the
 project. The [selection rules](agent-protocol.md#focused-validation) explain
-which changes count. Tests always execute afresh. Empty selections return
+which changes count. Tests run fresh unless you request eligible local passes with `--reuse-tests`. Empty selections return
 UNKNOWN. The structural edit gate still runs the whole native suite.
 
 For time-dependent logic, declare `with clock(99)` on a test, call the real
@@ -53,9 +53,9 @@ versions all matter. An [independent port-back experiment](https://news.sulat.co
 also found that Rust benefited from the revised data structures. These
 comparisons cannot rank either language for arbitrary application code.
 
-## Keel measurements on this branch
+## Earlier Keel measurements on this branch
 
-The following are local Keel before/after measurements. Blood and Rust were
+The following are local Keel measurements of the initial feedback changes, before the seven extensions below. Blood and Rust were
 not part of these runs. The [raw samples and environment](../benchmarks/results/feedback-2026-12-30.json)
 and [reproduction instructions](../benchmarks/README.md#compare-focused-feedback-and-integer-list-search)
 cover Apple M5 Pro, macOS ARM64, release compilers and Apple Clang 21 at
@@ -92,28 +92,43 @@ cover Apple M5 Pro, macOS ARM64, release compilers and Apple Clang 21 at
 These scripted measurements cannot establish changes in agent cost, acceptance
 rate or time to a correct repair. No paid agent evaluation was run.
 
-## Local validation
+## What local reuse saves
 
-Formatting, Clippy with warnings denied, all 119 Rust tests, 60 benchmark
-methodology tests, 21 installer tests and 14 offline example tests passed.
-The example suites emitted Python resource warnings on error responses.
-Address and undefined-behavior sanitizer coverage includes list bounds and
-the simulated clock. A separate check compared 120 reference-test requests
-after edits with fresh service instances. All responses matched. This host's
-libcurl 8.7.1 exercised the unsupported WebSocket path. The optional WebSocket
-wire exchange and other CI platforms remain unverified here.
+Compare the same [release-mode compiler](https://github.com/jakecyr/keel/commit/6afe6e8)
+on an Apple M5 Pro with Apple Clang 21. The [raw observations](../benchmarks/results/reuse-2026-12-30.json)
+include an initial edit with an empty private cache and 11 more distinct edits
+in seeded, shuffled command order. Each edit changes one independent function
+without shifting source offsets. Each command starts a new CLI process.
 
-## Remaining gaps, in recommended order
+| CLI operation | First observation | Median of the next 11 |
+| --- | ---: | ---: |
+| Full native build | 278.13 ms | 139.03 ms |
+| Native build with `--incremental` | 1,251.13 ms | 113.82 ms |
+| All 200 properties fresh, both engines | 1,410.61 ms | 1,381.95 ms |
+| Both engines with `--reuse-tests` | 2,111.98 ms | 145.23 ms |
 
-| Priority | Blood capability | Keel today and the next useful step |
+After the initial build, one object changed and 29 were reused. Each rebuilt
+executable ran its own check outside the measured interval. Each warm test
+command with reuse executed **one** property and returned labeled historical
+passes for 199. The harness checks the identities, outcomes, seeds, case counts
+and cache flags in both engines. It fails on unexpected reuse.
+
+This is a favorable workload for caching. Broad edits, changes in source
+offsets, shared helpers or an empty cache can eliminate the benefit.
+A cache hit cannot demonstrate what a fresh test would do today. Use the
+full fresh suite for acceptance. [Reproduce the comparison](../benchmarks/README.md#measure-local-reuse).
+
+## Seven changes for agents and their limits
+
+| Area | Blood capability | What this Keel branch implements |
 | --- | --- | --- |
-| 1 | [Test services](https://github.com/anomalyco/blood/blob/dev/docs/guide/testing.md#test-layers) for files, environment, time and output | Only the clock has a test substitute. Add an isolated in-memory filesystem and explicit environment fixtures. Test a missing config file, denied write and retry without granting host access. Reset state on every replay. |
-| 2 | [Structured test failures and tracing](https://github.com/anomalyco/blood/blob/dev/docs/guide/testing.md) | Keel gives locations, shrunk integers and replay data. Add bounded comparison operands and an opt-in reference trace for one failing case. Ensure operands execute once and sensitive values stay redacted. |
-| 3 | [Records, enums, generics, refinements and numeric types](https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md) and [typed error propagation](https://github.com/anomalyco/blood/blob/dev/docs/guide/effects.md) | Keel has concrete list, option and result types. Start with nominal records, tagged errors and propagation with tested cleanup. A typed API response could replace repeated JSON pointer lookups and nested matches. Add byte slices, maps, general collections and typed JSON decoding in stages. |
-| 4 | [Generated data, differential properties, reachability checks and finite models](https://github.com/anomalyco/blood/blob/dev/docs/guide/testing.md#pkgverify) | Keel has one bounded Int generator. Add list and structured-input generators, replayable operation sequences and checks that critical paths were reached. Require independent oracles and preserve domains while shrinking. |
-| 5 | [Persistent incremental builds and test reuse](https://github.com/anomalyco/blood/blob/dev/docs/compiler-workflow.md) | Keel reuses some static checks and prunes selected native builds. Next measure incremental parsing and native object reuse. Any future test-result cache must account for transitive code, fixtures, compiler/runtime, platform, engine, budgets, cases and seed. Never convert missing evidence into a pass. |
-| 6 | [Scoped tasks, cancellation and deterministic scheduling](https://github.com/anomalyco/blood/blob/dev/docs/guide/concurrency.md) | Keel supports ordered pure integer maps. Add bounded tasks and cancellation with replayable timeout and cleanup tests. Specify differences between reference and native execution. |
-| 7 | [Profiling](https://github.com/anomalyco/blood/blob/dev/docs/guide/perf.md), [packages](https://github.com/anomalyco/blood/blob/dev/docs/guide/packages.md), [code generation and WebAssembly](https://github.com/anomalyco/blood) | Keel has a flat manifest and one C backend. Add phase timings, allocation counts and explicit package boundaries before investing in another backend. Validate byte search and JSON workloads independently before expanding vector APIs. |
+| 1 | [Test services](https://github.com/anomalyco/blood/blob/dev/docs/guide/testing.md#test-layers) for files, environment, time and output | [Per-case fixtures](../examples/offline.keel) substitute a virtual filesystem, environment, queued network responses, stdout and clock. Unexpected or unconsumed requests fail. Processes and listeners stay outside the fixture set. |
+| 2 | [Structured test failures and tracing](https://github.com/anomalyco/blood/blob/dev/docs/guide/testing.md) | [Comparison operands and traces](agent-protocol.md) evaluate expressions once, summarize owned values and show up to 128 recent reference events for one selected case. Native instructions and full payloads are outside the trace. |
+| 3 | [Records, enums, generics, refinements and numeric types](https://github.com/anomalyco/blood/blob/dev/docs/guide/language.md) and [typed error propagation](https://github.com/anomalyco/blood/blob/dev/docs/guide/effects.md) | [Nominal structs and enums, inferred generic functions and typed propagation](../examples/data.keel) support owned fields and explicit matching. Generic containers, refinements, additional numeric widths and typed JSON decoding remain open. |
+| 4 | [Generated data, differential properties, reachability checks and finite models](https://github.com/anomalyco/blood/blob/dev/docs/guide/testing.md#pkgverify) | [Structured properties and bounded models](../examples/model.keel) combine integers, booleans, lists and records. Shrink and replay a counterexample or check every path and require named states. A truncated search is UNKNOWN. A completed run is bounded evidence. |
+| 5 | [Persistent incremental builds and test reuse](https://github.com/anomalyco/blood/blob/dev/docs/compiler-workflow.md) | [Opt-in object and test caches](agent-protocol.md#opt-in-local-reuse) complement the service’s declaration checks. Parsing still covers the source and some edits invalidate many objects. |
+| 6 | [Scoped tasks, cancellation and deterministic scheduling](https://github.com/anomalyco/blood/blob/dev/docs/guide/concurrency.md) | [Scoped tasks](../examples/tasks.keel) join before publication, can yield or cancel, and follow a seeded order. Tests simulate workers. Native applications can run pthreads. Cancellation is cooperative. General channels and preemption remain open. |
+| 7 | [Profiling](https://github.com/anomalyco/blood/blob/dev/docs/guide/perf.md), [packages](https://github.com/anomalyco/blood/blob/dev/docs/guide/packages.md), [code generation and WebAssembly](https://github.com/anomalyco/blood) | [Profiling](agent-protocol.md#profiling), [SIMD counts](../examples/scans.keel), [local packages](../examples/packages) and [WebAssembly exports](../examples/kernels.keel) are available. Packages contain functions and use local source locks. WebAssembly supports pure scalar exports. There is no registry or full runtime in the browser. |
 
 The first agent experiment should compare repairs of the same deadline and
 configuration bugs with identical model and tool budgets, protected hidden
