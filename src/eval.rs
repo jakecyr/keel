@@ -1,4 +1,6 @@
 //! Independent, bounded reference semantics. Never invokes a native backend or host effect.
+#[path = "mock_host.rs"]
+mod mock_host;
 use crate::syntax::{Expr, ExprKind, Mode, Program, Stmt, StmtKind};
 use serde_json::{Value, json};
 use std::{
@@ -94,6 +96,7 @@ struct Evaluator<'a> {
     expression_depth: usize,
     allocated: usize,
     clock_ms: Option<i64>,
+    host: mock_host::Host,
 }
 impl Evaluator<'_> {
     fn tick(&mut self, at: usize) -> EResult<()> {
@@ -414,13 +417,19 @@ impl Evaluator<'_> {
         }
         if let Some(signature) = crate::check::builtin(name)
             && let Some(effect) = signature.effects.first()
-            && effect != "io.stdout"
         {
-            for arg in args {
-                self.expr(arg, env)?;
+            let values = args
+                .iter()
+                .map(|arg| self.expr(arg, env))
+                .collect::<EResult<Vec<_>>>()?;
+            if self.host.handles(effect) {
+                let value = self.host.call(name, &values, at)?;
+                self.account(value.bytes())?;
+                return Ok(value);
             }
             return Err(Fault {
                 kind: match effect.as_str() {
+                    "io.stdout" => "permission_denied_stdout",
                     "fs.read" => "permission_denied_fs",
                     "fs.write" => "permission_denied_write",
                     "process.exec" => "permission_denied_exec",
@@ -444,22 +453,14 @@ impl Evaluator<'_> {
                 state: "BLOCKED",
             });
         }
-        if name == "http.serve" || name == "io.println" {
-            if name == "io.println" {
-                for arg in args {
-                    self.expr(arg, env)?;
-                }
-            } else if let Some(port) = args.first()
+        if name == "http.serve" {
+            if let Some(port) = args.first()
                 && !(1..=65535).contains(&self.expr(port, env)?.integer()?)
             {
                 return Err(Fault::failed("invalid_port", 0));
             }
             return Err(Fault {
-                kind: if name == "http.serve" {
-                    "permission_denied_net"
-                } else {
-                    "permission_denied_stdout"
-                },
+                kind: "permission_denied_net",
                 at: 0,
                 state: "BLOCKED",
             });
@@ -669,6 +670,7 @@ pub fn run_case(
         expression_depth: 0,
         allocated: 0,
         clock_ms: test.clock_start_ms,
+        host: mock_host::Host::new(&test.fixtures),
     };
     let mut env = Env::new();
     if let Some((name, min, max)) = &test.generator {
@@ -681,7 +683,7 @@ pub fn run_case(
     }
     evaluator
         .block(&test.body, &mut env)
-        .map(|_| ())
+        .and_then(|_| evaluator.host.finish())
         .map_err(|e| e.json(value))
 }
 
@@ -823,6 +825,9 @@ pub fn run_tests(
             .as_ref()
             .map_or("TESTED", |f| f["status"].as_str().unwrap_or("FAILED"));
         let mut result = json!({"name":test.name,"status":status,"cases":cases,"seed":options.seed,"case_count_is_budget":status!="TESTED"});
+        if !test.fixtures.is_empty() {
+            result["fixtures"] = json!(test.fixtures);
+        }
         if let Some(start) = test.clock_start_ms {
             result["clock_start_ms"] = json!(start);
         }

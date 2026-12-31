@@ -114,8 +114,28 @@ pub struct Function {
     pub body_start: usize,
     pub end: usize,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fixture {
+    Fs,
+    Env,
+    Net,
+    Stdout,
+}
+impl Fixture {
+    pub fn effects(self) -> &'static [&'static str] {
+        match self {
+            Self::Fs => &["fs.read", "fs.write", "test.fs"],
+            Self::Env => &["env.read", "test.env"],
+            Self::Net => &["net.connect", "test.net"],
+            Self::Stdout => &["io.stdout", "test.stdout"],
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Test {
+    pub fixtures: Vec<Fixture>,
     pub name: String,
     pub generator: Option<(String, i64, i64)>,
     pub clock_start_ms: Option<i64>,
@@ -482,19 +502,44 @@ impl Parser<'_> {
                 } else {
                     None
                 };
-                let clock_start_ms = if self.eat("with") {
-                    self.expect("clock")?;
-                    self.expect("(")?;
-                    let start_ms = self.integer()?;
-                    if start_ms < 0 {
-                        return self.error("test clock start must be nonnegative");
+                let mut clock_start_ms = None;
+                let mut fixtures = Vec::new();
+                if self.eat("with") {
+                    loop {
+                        if self.eat("clock") {
+                            if clock_start_ms.is_some() {
+                                return self.error("duplicate clock fixture");
+                            }
+                            self.expect("(")?;
+                            let start_ms = self.integer()?;
+                            if start_ms < 0 {
+                                return self.error("test clock start must be nonnegative");
+                            }
+                            self.expect(")")?;
+                            clock_start_ms = Some(start_ms);
+                        } else {
+                            let fixture = match self.ident()?.as_str() {
+                                "fs" => Fixture::Fs,
+                                "env" => Fixture::Env,
+                                "net" => Fixture::Net,
+                                "stdout" => Fixture::Stdout,
+                                _ => {
+                                    return self
+                                        .error("expected fs, env, net, stdout or clock(START_MS)");
+                                }
+                            };
+                            if fixtures.contains(&fixture) {
+                                return self.error("duplicate test fixture");
+                            }
+                            fixtures.push(fixture);
+                        }
+                        if !self.eat(",") {
+                            break;
+                        }
                     }
-                    self.expect(")")?;
-                    Some(start_ms)
-                } else {
-                    None
-                };
+                }
                 tests.push(Test {
+                    fixtures,
                     name,
                     generator,
                     clock_start_ms,

@@ -31,6 +31,8 @@ impl FixtureCommand for Command {
 mod feature_tests;
 #[path = "http_app_tests.rs"]
 mod http_app_tests;
+#[path = "mock_tests.rs"]
+mod mock_tests;
 #[path = "process_runtime_tests.rs"]
 mod process_runtime_tests;
 #[path = "server_data_tests.rs"]

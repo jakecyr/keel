@@ -55,6 +55,20 @@ pub fn builtin(name: &str) -> Option<Signature> {
             ResultIntText,
             vec!["process.exec".into()],
         ),
+        "test.file" => (vec![(Text, Read); 2], Unit, vec!["test.fs".into()]),
+        "test.deny_write" => (vec![(Text, Read)], Unit, vec!["test.fs".into()]),
+        "test.set_env" => (vec![(Text, Read); 2], Unit, vec!["test.env".into()]),
+        "test.stdout" => (vec![], Text, vec!["test.stdout".into()]),
+        "test.reply" | "test.post_reply" => (
+            vec![
+                (Text, Read),
+                (Text, Read),
+                (Text, Read),
+                (ResultTextText, Read),
+            ],
+            Unit,
+            vec!["test.net".into()],
+        ),
         "test.advance_clock" => (vec![(Int, Value)], Unit, vec!["test.clock".into()]),
         "clock.millis" => (vec![], Int, vec!["clock.read".into()]),
         "env.get" => (vec![(Text, Read)], ResultTextText, vec!["env.read".into()]),
@@ -325,6 +339,10 @@ pub fn check(source: &str, program: &Program, previous: Option<Previous<'_>>) ->
             continue;
         }
         c.effects.clear();
+        for fixture in &test.fixtures {
+            c.effects
+                .extend(fixture.effects().iter().map(|e| (*e).to_owned()));
+        }
         if test.clock_start_ms.is_some() {
             // Only a test fixture can introduce test.clock. It cannot be
             // declared by an application function, including a clock reader.
@@ -392,6 +410,14 @@ impl Checker<'_> {
             if self.in_contract || !self.effects.contains(effect) {
                 if effect == "test.clock" || (self.in_test && effect == "clock.read") {
                     return self.err(at, "effect_not_allowed", "use 'with clock(0)' on a test or property for a simulated clock; only the test body can advance it");
+                }
+                if self.in_test || effect.starts_with("test.") {
+                    for fixture in [Fixture::Fs, Fixture::Env, Fixture::Net, Fixture::Stdout] {
+                        if fixture.effects().contains(&effect.as_str()) {
+                            let clause = format!("{fixture:?}").to_lowercase();
+                            return self.err(at, "effect_not_allowed",format!("'{effect}' requires 'with {clause}' on a test or property. Only the test body can configure fixtures"));
+                        }
+                    }
                 }
                 return self.err(at, "effect_not_allowed", format!("'{effect}' is not permitted in {}; declare it in the caller's effects boundary", self.function));
             }

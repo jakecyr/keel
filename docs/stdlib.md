@@ -276,3 +276,31 @@ tests is sampled evidence, not production certification or formal proof.
 Remaining application-library work is tracked in [issue #1](https://github.com/jakecyr/keel/issues/1).
 
 See [local validation evidence](stdlib-validation.md) for test scope and WebSocket version checks.
+
+## Isolated test services
+
+Add a comma-separated `with` clause before a test or property body, for example
+`with env, fs, net, stdout, clock(0)`. The named services start empty for each
+case, shrink attempt and replay. Functions still declare effects. Only the test
+body can call the fixture controls. Both engines route the corresponding ordinary
+calls, including nested calls, to case-local state. No host grants are needed.
+
+| Fixture | Test controls | Behavior |
+| --- | --- | --- |
+| fs | `test.file(path, text)`, `test.deny_write(path)` | Exact text keys. `fs.read_text` sees seeded and written files. Denied writes return `Err("write denied")` and preserve contents. |
+| env | `test.set_env(name, text)` | `env.get` sees only explicitly set keys. |
+| stdout | `test.stdout() -> Text` | Captured `io.println` bytes including line breaks, without clearing the buffer. |
+| net | `test.reply(method, address, body, answer)`, `test.post_reply(url, body, bearer, answer)` | Consume one expected exchange per valid request, in order. No external traffic. |
+
+Controls take read-only Text arguments except for the last reply argument, a
+read-only `Result<Text, Text>`. Use `result.text_ok(http.response(200, "ok"))`
+for an HTTP response or `result.text_err("offline")` for a transport error.
+Match GET with an empty body, POST with exact JSON text (use `post_reply` for
+a bearer), WS with URL and payload, TCP or UDP with `host:port` and payload.
+These fixtures replace transport. They do not simulate DNS, TLS, URL policy,
+kernel path resolution or file permissions. A missing, mismatched or unconsumed
+exchange fails without printing its contents. See [offline.keel](../examples/offline.keel).
+
+Limits per case include 128 file keys, 128 variable names, 128 queued replies
+in total, 1 MiB per field, 4 MiB of cumulative fixture copies and 1 MiB of output.
+Exceeding a fixture resource budget gives UNKNOWN.

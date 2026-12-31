@@ -47,9 +47,10 @@ struct Emitter<'a> {
     drops: Vec<String>,
     temporary: Vec<String>,
     next: usize,
+    tests: bool,
 }
 impl<'a> Emitter<'a> {
-    fn new(program: &'a Program, analysis: &'a Analysis) -> Self {
+    fn new(program: &'a Program, analysis: &'a Analysis, tests: bool) -> Self {
         Self {
             program,
             analysis,
@@ -59,6 +60,7 @@ impl<'a> Emitter<'a> {
             drops: Vec::new(),
             temporary: Vec::new(),
             next: 0,
+            tests,
         }
     }
     fn line(&mut self, s: impl AsRef<str>) {
@@ -279,6 +281,12 @@ impl<'a> Emitter<'a> {
                         "process.spawn" => "k_process_spawn",
                         "process.poll" => "k_process_poll",
                         "process.terminate" => "k_process_terminate",
+                        "test.file" => "k_mock_file",
+                        "test.deny_write" => "k_mock_deny_write",
+                        "test.set_env" => "k_mock_set_env",
+                        "test.stdout" => "k_mock_stdout",
+                        "test.reply" => "k_mock_reply",
+                        "test.post_reply" => "k_mock_post_reply",
                         "test.advance_clock" => "k_test_advance_clock",
                         "clock.millis" => "k_clock_millis",
                         "env.get" => "k_env_get",
@@ -312,7 +320,20 @@ impl<'a> Emitter<'a> {
                         "http.body" => "k_body",
                         _ => unreachable!(),
                     };
-                    (b.params, b.result, target.to_string())
+                    // A test binary never forwards fixture calls to real adapters,
+                    // including calls inside ordinary application functions.
+                    let target = if self.tests
+                        && b.effects.iter().any(|effect| {
+                            matches!(
+                                effect.as_str(),
+                                "fs.read" | "fs.write" | "io.stdout" | "env.read" | "net.connect"
+                            )
+                        }) {
+                        target.replacen("k_", "k_mock_", 1)
+                    } else {
+                        target.to_owned()
+                    };
+                    (b.params, b.result, target)
                 } else {
                     let f = self
                         .program
@@ -351,8 +372,13 @@ impl<'a> Emitter<'a> {
                     })
                     .collect::<Vec<_>>()
                     .join(", ");
-                if matches!(name.as_str(), "list.at" | "list.set" | "test.advance_clock") {
-                    write!(arguments, ", {}", e.at).unwrap();
+                if target.starts_with("k_mock_")
+                    || matches!(name.as_str(), "list.at" | "list.set" | "test.advance_clock")
+                {
+                    if !arguments.is_empty() {
+                        arguments.push_str(", ");
+                    }
+                    write!(arguments, "{}", e.at).unwrap();
                 }
                 self.assign_temp(result, format!("{target}({arguments})"))
             }
@@ -561,7 +587,9 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
     }
     out.push_str(include_str!("process_runtime.c"));
     out.push_str(include_str!("http_app.c"));
-    if uses_builtin(analysis, "http.get")
+    if tests {
+        out.push_str(include_str!("mock_host.c"));
+    } else if uses_builtin(analysis, "http.get")
         || uses_builtin(analysis, "http.post_json")
         || uses_builtin(analysis, "http.post_json_timeout")
         || uses_builtin(analysis, "websocket.exchange")
@@ -575,7 +603,7 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
         writeln!(out, "{};", signature(f)).unwrap();
     }
     for f in &program.functions {
-        let mut e = Emitter::new(program, analysis);
+        let mut e = Emitter::new(program, analysis, tests);
         for (i, p) in f.params.iter().enumerate() {
             let name = if p.mode == Mode::Edit {
                 format!("(*p{i})")
@@ -602,7 +630,7 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
     }
     if tests {
         for (i, test) in program.tests.iter().enumerate() {
-            let mut e = Emitter::new(program, analysis);
+            let mut e = Emitter::new(program, analysis, tests);
             if let Some((name, _, _)) = &test.generator {
                 e.env.insert(
                     name.clone(),
@@ -620,7 +648,15 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
                     number(test.clock_start_ms.unwrap_or(-1))
                 ));
             }
+            if !test.fixtures.is_empty() {
+                let flags = [Fixture::Fs, Fixture::Env, Fixture::Net, Fixture::Stdout]
+                    .map(|fixture| test.fixtures.contains(&fixture).to_string());
+                e.line(format!("k_mock_begin({});", flags.join(", ")));
+            }
             e.block(&test.body);
+            if !test.fixtures.is_empty() {
+                e.line("k_mock_finish();");
+            }
             out.push_str(&e.finish(&format!("static void test_{i}(void)"), Type::Unit, &[]));
         }
         out.push_str("int main(int argc, char **argv) {\n k_std_init();\n if(argc!=5) return 64;\n size_t selected=(size_t)strtoull(argv[1],NULL,10);\n uint64_t seed=strtoull(argv[2],NULL,10); if(!seed) seed=1;\n size_t cases=(size_t)strtoull(argv[3],NULL,10);\n switch(selected) {\n");

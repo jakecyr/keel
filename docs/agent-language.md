@@ -61,6 +61,15 @@ Read/edit argument loans last through later argument evaluation. Compute `let n 
 
 Functions are externally pure unless declaring `io.stdout`, `net.listen`, `net.connect`, `fs.read`, `fs.write`, `env.read`, `process.exec`, or `clock.read` effects. Effects propagate through calls. Runtime authority is separate: use a launcher-controlled policy with `keel run . --policy keel.policy.json` or explicit CLI permission flags. Do not broaden policy without the user's authorization.
 
+Use `with fs, env, net, stdout` to run application code against isolated services.
+Request only the fixtures you use. They can combine with `clock(0)`.
+Seed files with `test.file("config", "value")`, deny writes with
+`test.deny_write("config")`, supply variables with `test.set_env("KEY", "value")`
+and read captured output with `test.stdout()`. Queue a transport failure with
+`test.reply("GET", url, "", result.text_err("timeout"))`. Unexpected and
+unused requests fail the test. See `keel agent spec stdlib` for request matching.
+Real processes and listeners are unavailable in tests.
+
 For deadline tests, `test "expiry" with clock(99) { test.advance_clock(1) assert clock.millis() == 100 }` supplies simulated time to the test and its callees. A property can add the same clause after the generator. Each case starts fresh. Only the test body can advance time. Functions still declare `clock.read`.
 
 `requires` and `ensures` are pure Boolean runtime checks; `result` denotes the return value. They are ENFORCED when executed, never PROVEN. Specifications should be independent of the implementation being tested. Invalid external input should use typed errors where available.

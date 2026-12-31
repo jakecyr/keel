@@ -56,7 +56,11 @@ fn application(source: &str, temp: &Temp) -> PathBuf {
 }
 #[test]
 fn standard_library_under_sanitizers() {
-    let (program, analysis) = checked(STANDARD).unwrap();
+    sanitized_suite(STANDARD);
+}
+
+pub(super) fn sanitized_suite(source: &str) {
+    let (program, analysis) = checked(source).unwrap();
     let temp = Temp::new().unwrap();
     let cpath = temp.0.join("std.c");
     let binary = temp.0.join("std");
@@ -73,7 +77,7 @@ fn standard_library_under_sanitizers() {
         .arg(cpath)
         .arg("-o")
         .arg(&binary);
-    native_libraries(&mut compiler, &analysis).unwrap();
+    native_libraries(&mut compiler, &analysis, true).unwrap();
     let output = compiler.fixture_output().unwrap();
     assert!(
         output.status.success(),
@@ -317,7 +321,7 @@ fn websocket_capability_and_loopback() {
     fs::write(&probe,"#include <curl/curl.h>\n#include <string.h>\nint main(void) { if(curl_version_info(CURLVERSION_NOW)->version_num < 0x081000) return 1; const char *const *p=curl_version_info(CURLVERSION_NOW)->protocols;for(;*p;p++)if(!strcmp(*p,\"ws\"))return 0;return 1; }\n").unwrap();
     let mut compiler = Command::new("cc");
     compiler.arg(&probe).arg("-o").arg(&binary);
-    native_libraries(&mut compiler, &analysis).unwrap();
+    native_libraries(&mut compiler, &analysis, false).unwrap();
     assert!(compiler.fixture_status().unwrap().success());
     let probe_result = process::capture(&mut Command::new(&binary), 2_000, 0).unwrap();
     assert!(

@@ -268,6 +268,15 @@ property "double is even" (n in gen.int(min: -1000, max: 1000)) {
 
 v0 generators have one Int variable and inclusive constant bounds. The runner visits bounds and valid 0/−1/1 cases first, then uses seeded xorshift64 samples. Seed 0 is normalized to 1. This is deterministic testing randomness, not cryptographic randomness. No precondition-based filtering is performed: a violated precondition is a failure.
 
+Use `with fs, env, net, stdout` to run application code against isolated services.
+Request only the fixtures you use. They can combine with `clock(0)`.
+Seed files with `test.file("config", "value")`, deny writes with
+`test.deny_write("config")`, supply variables with `test.set_env("KEY", "value")`
+and read captured output with `test.stdout()`. Queue a transport failure with
+`test.reply("GET", url, "", result.text_err("timeout"))`. Unexpected and
+unused requests fail the test. See `keel agent spec stdlib` for request matching.
+Real processes and listeners are unavailable in tests.
+
 ### Simulated time
 
 Add `with clock(START_MS)` just before the opening brace of a test or property,

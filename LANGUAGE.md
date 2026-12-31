@@ -150,6 +150,15 @@ Use `with clock(START_MS)` on a test or property to replace clock reads througho
 its calls. The simulated clock starts fresh for each case. Only the test body
 can advance it, using a nonnegative number of milliseconds. This needs no grant.
 
+Use `with fs, env, net, stdout` to run application code against isolated services.
+Request only the fixtures you use. They can combine with `clock(0)`.
+Seed files with `test.file("config", "value")`, deny writes with
+`test.deny_write("config")`, supply variables with `test.set_env("KEY", "value")`
+and read captured output with `test.stdout()`. Queue a transport failure with
+`test.reply("GET", url, "", result.text_err("timeout"))`. Unexpected and
+unused requests fail the test. See `keel agent spec stdlib` for request matching.
+Real processes and listeners are unavailable in tests.
+
 Properties currently support one bounded integer generator. Seeds and budgets
 are explicit; failures may be shrunk and replayed. Independent specifications
 and approved acceptance assertions must not be weakened to pass a change.

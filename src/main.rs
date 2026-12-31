@@ -85,17 +85,18 @@ fn report(value: &Value, json_output: bool) {
     terminal::report(value, json_output, None);
 }
 
-fn native_libraries(command: &mut Command, analysis: &Analysis) -> Result<()> {
+fn native_libraries(command: &mut Command, analysis: &Analysis, tests: bool) -> Result<()> {
     command.arg("-pthread");
     let mut packages = Vec::new();
-    if [
-        "http.get",
-        "http.post_json",
-        "http.post_json_timeout",
-        "websocket.exchange",
-    ]
-    .iter()
-    .any(|n| native::uses_builtin(analysis, n))
+    if !tests
+        && [
+            "http.get",
+            "http.post_json",
+            "http.post_json_timeout",
+            "websocket.exchange",
+        ]
+        .iter()
+        .any(|n| native::uses_builtin(analysis, n))
     {
         packages.push("libcurl");
     }
@@ -146,7 +147,7 @@ fn compile(
         .arg(&cpath)
         .arg("-o")
         .arg(&target);
-    native_libraries(&mut command, analysis)?;
+    native_libraries(&mut command, analysis, tests)?;
     let timeout = env::var("KEEL_BUILD_TIMEOUT_MS")
         .ok()
         .map(|v| {
@@ -355,6 +356,9 @@ fn run_tests(
             }
         }
         let mut result = json!({"name":test.name,"status":status,"cases":if test.generator.is_some() { if options.replay.is_some(){1}else{options.cases} }else{1},"seed":options.seed,"case_count_is_budget":status!="TESTED"});
+        if !test.fixtures.is_empty() {
+            result["fixtures"] = json!(test.fixtures);
+        }
         if let Some(start) = test.clock_start_ms {
             result["clock_start_ms"] = json!(start);
         }
@@ -823,11 +827,15 @@ fn execute() -> Result<i32> {
         let signature = check::builtin(name)
             .ok_or("unknown builtin; use keel agent spec stdlib or keel agent spec language")?;
         let mut api = json!({"name":name,"parameters":signature.params,"result":signature.result,"effects":signature.effects,"trusted_host_adapter":true});
-        if name == "test.advance_clock" {
+        if name.starts_with("test.") {
             api["test_only"] = json!(true);
+            let fixture = signature.effects[0].trim_start_matches("test.");
+            api["requires"] = json!(format!("test or property with {fixture}"));
+            api["trusted_host_adapter"] = json!(false);
+        }
+        if name == "test.advance_clock" {
             api["requires"] =
                 json!("test or property with clock(START_MS); nonnegative delta in milliseconds");
-            api["trusted_host_adapter"] = json!(false);
         }
         report(&api, args.iter().any(|a| a == "--json"));
         return Ok(0);
