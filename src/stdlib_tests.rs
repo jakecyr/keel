@@ -1,27 +1,6 @@
 use super::*;
 use std::net::UdpSocket;
 
-// Fresh native fixtures can encounter Linux ETXTBSY under parallel fork/exec.
-// Retry only failed starts; preserve output and never retry a failing exit status.
-trait FixtureCommand {
-    fn fixture_output(&mut self) -> std::io::Result<std::process::Output>;
-    fn fixture_status(&mut self) -> std::io::Result<std::process::ExitStatus>;
-}
-impl FixtureCommand for Command {
-    fn fixture_output(&mut self) -> std::io::Result<std::process::Output> {
-        process::retry_executable_busy(
-            || self.output(),
-            std::time::Instant::now() + Duration::from_millis(250),
-        )
-    }
-    fn fixture_status(&mut self) -> std::io::Result<std::process::ExitStatus> {
-        process::retry_executable_busy(
-            || self.status(),
-            std::time::Instant::now() + Duration::from_millis(250),
-        )
-    }
-}
-
 const STANDARD: &str = include_str!("../examples/stdlib.keel");
 #[test]
 fn standard_library_native_and_reference() {
@@ -77,11 +56,18 @@ fn application(source: &str, temp: &Temp) -> PathBuf {
 }
 #[test]
 fn standard_library_under_sanitizers() {
-    let (program, analysis) = checked(STANDARD).unwrap();
+    sanitized_suite(STANDARD);
+}
+
+pub(crate) fn sanitized_suite(source: &str) {
+    sanitized_run(source, true)
+}
+fn sanitized_run(source: &str, tests: bool) {
+    let (program, analysis) = checked(source).unwrap();
     let temp = Temp::new().unwrap();
     let cpath = temp.0.join("std.c");
     let binary = temp.0.join("std");
-    fs::write(&cpath, native::emit(&program, &analysis, true)).unwrap();
+    fs::write(&cpath, native::emit(&program, &analysis, tests)).unwrap();
     let mut compiler = Command::new(env::var("CC").unwrap_or_else(|_| "cc".into()));
     compiler
         .args([
@@ -94,18 +80,40 @@ fn standard_library_under_sanitizers() {
         .arg(cpath)
         .arg("-o")
         .arg(&binary);
-    native_libraries(&mut compiler, &analysis).unwrap();
+    native_libraries(&mut compiler, &analysis, tests).unwrap();
     let output = compiler.fixture_output().unwrap();
     assert!(
         output.status.success(),
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    if !tests {
+        let result = process::capture(&mut Command::new(binary), 10000, 0).unwrap();
+        assert!(
+            result.status.success() && !result.timed_out && result.stderr.is_empty(),
+            "{}",
+            result.stderr
+        );
+        return;
+    }
     let mut limits = options();
     limits.timeout_ms = 10000;
     // ASan reserves shadow address space beyond ordinary worker limits.
     limits.memory_mib = 0;
-    for i in 0..program.tests.len() {
+    for (i, test) in program.tests.iter().enumerate() {
+        if !test.inputs.is_empty() {
+            let result = generate::run(
+                source,
+                &program,
+                i,
+                &limits,
+                Instant::now() + Duration::from_secs(10),
+                Some(&binary),
+            )
+            .unwrap();
+            assert_eq!(result["status"], "TESTED", "{result}");
+            continue;
+        }
         let (status, error) = run_worker(&binary, i, &limits, None).unwrap();
         assert_eq!(status, "TESTED", "{error:?}");
     }
@@ -338,7 +346,7 @@ fn websocket_capability_and_loopback() {
     fs::write(&probe,"#include <curl/curl.h>\n#include <string.h>\nint main(void) { if(curl_version_info(CURLVERSION_NOW)->version_num < 0x081000) return 1; const char *const *p=curl_version_info(CURLVERSION_NOW)->protocols;for(;*p;p++)if(!strcmp(*p,\"ws\"))return 0;return 1; }\n").unwrap();
     let mut compiler = Command::new("cc");
     compiler.arg(&probe).arg("-o").arg(&binary);
-    native_libraries(&mut compiler, &analysis).unwrap();
+    native_libraries(&mut compiler, &analysis, false).unwrap();
     assert!(compiler.fixture_status().unwrap().success());
     let probe_result = process::capture(&mut Command::new(&binary), 2_000, 0).unwrap();
     assert!(
@@ -418,4 +426,158 @@ fn standard_resource_limits_remain_unknown() {
     .unwrap();
     assert_eq!(report["status"], "UNKNOWN", "{report}");
     assert_eq!(report["differential"]["mismatches"], json!([]), "{report}");
+}
+
+#[test]
+fn cancellable_scopes_join_native_threads_and_replay_schedules() {
+    let example = include_str!("../examples/tasks.keel");
+    let extra = r#"
+fn nested(id:Int,n:Int)->Step {
+    var done=[]
+    assert task.scope([0,0],count_down,2,2,n,edit done)==result.ok(2)
+    assert done==[0,1]
+    return Step.Done(id+n)
+}
+fn limits(){
+    var out=[88]
+    assert task.scope([1],count_down,0,10,0,edit out)==result.err("invalid task limits")
+    assert task.scope([1],count_down,1,0,0,edit out)==result.err("task step budget exhausted")
+    assert task.scope([1],count_down,1,-1,0,edit out)==result.err("invalid task limits")
+    assert out==[88]
+    assert task.scope([],count_down,4,0,0,edit out)==result.ok(0)
+    assert out==[]
+    assert task.scope([1,2,3],nested,4,100,-1,edit out)==result.ok(3)
+    assert out==[1,3,5]
+}
+test "limits" {limits()}
+"#;
+    let source = format!(
+        "{}\n{extra}",
+        example.replace("fn main() {", "fn main() { limits()")
+    );
+    let (p, a) = checked(&source).unwrap();
+    let r = test_engine(
+        &source,
+        &p,
+        &a,
+        &[
+            "--engine".into(),
+            "both".into(),
+            "--affected-by".into(),
+            "count_down".into(),
+        ],
+    )
+    .unwrap();
+    assert_eq!(r["status"], "TESTED", "{r}");
+    assert_eq!(r["tests"].as_array().unwrap().len(), 3);
+    let r = test_engine(
+        &source,
+        &p,
+        &a,
+        &["--trace".into(), "--filter".into(), "scope joins".into()],
+    )
+    .unwrap();
+    assert!(
+        r["tests"][0]["trace"]["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["event"] == "task" && v["detail"] == "2 Cancel")
+    );
+    sanitized_run(&source, false);
+    sanitized_suite(&source);
+}
+#[test]
+fn tasks_require_pure_workers_and_an_exclusive_destination() {
+    let source = include_str!("../examples/tasks.keel");
+    for (change, kind) in [
+        (
+            "var out=[] task.scope(out,count_down,2,10,0,edit out)",
+            "borrow_conflict",
+        ),
+        (
+            "let out=[] task.scope([1],count_down,2,10,0,edit out)",
+            "immutable",
+        ),
+        (
+            "var out=[] task.scope([1],verify,2,10,0,edit out)",
+            "handler",
+        ),
+        (
+            "var out=[] task.scope([1],unsafe_step,2,10,0,edit out)",
+            "handler",
+        ),
+        (
+            "var out=[] task.scope([1],count_down,2,10,0,out)",
+            "invalid_edit",
+        ),
+    ] {
+        rejected(
+            &format!(
+                "{source}\nfn unsafe_step(i:Int,x:Int)->Step effects {{io.stdout}} {{return Step.Done(x)}}\nfn invalid(){{{change}}}"
+            ),
+            kind,
+        );
+    }
+}
+
+#[test]
+fn simd_and_scalar_scans_preserve_whole_integers_and_unaligned_tails() {
+    let mut source = include_str!("../examples/scans.keel").to_owned();
+    source.push_str(
+        r#"test "high limbs" {
+        assert list.count([1,4294967297,4294967296,1,-1,4294967295],1)==2
+        assert list.count([1,4294967297,4294967296,1,-1,4294967295],-1)==1
+        assert list.count([-9223372036854775808,0,9223372036854775807],-9223372036854775808)==1
+    }
+    test "tails" {
+        var x=text.clone("")
+        var i=0
+        while i<81{
+            assert text.count_byte(x,97)==i
+            assert text.count_byte(x,98)==0
+            x=text.concat(x,"a")
+            i=i+1
+        }
+    }"#,
+    );
+    let (p, a) = checked(&source).unwrap();
+    let report = test_engine(&source, &p, &a, &["--engine".into(), "both".into()]).unwrap();
+    assert_eq!(report["status"], "TESTED", "{report}");
+    sanitized_suite(&source);
+    let temp = Temp::new().unwrap();
+    let c = temp.0.join("scalar.c");
+    let bin = temp.0.join("scalar");
+    fs::write(&c, native::emit(&p, &a, true)).unwrap();
+    let ok = Command::new(env::var("CC").unwrap_or_else(|_| "cc".into()))
+        .args(["-std=c11", "-DKEEL_SCALAR", "-O2", "-pthread"])
+        .arg(c)
+        .arg("-o")
+        .arg(&bin)
+        .fixture_status()
+        .unwrap();
+    assert!(ok.success());
+    for (i, t) in p.tests.iter().enumerate() {
+        if t.inputs.is_empty() {
+            assert_eq!(run_worker(&bin, i, &options(), None).unwrap().0, "TESTED");
+        } else {
+            assert_eq!(
+                generate::run(
+                    &source,
+                    &p,
+                    i,
+                    &options(),
+                    Instant::now() + Duration::from_secs(5),
+                    Some(&bin)
+                )
+                .unwrap()["status"],
+                "TESTED"
+            );
+        }
+    }
+    let invalid = r#"test "bounds" { text.count_byte("aa",256) }"#;
+    let (p, a) = checked(invalid).unwrap();
+    let report = test_engine(invalid, &p, &a, &["--engine".into(), "both".into()]).unwrap();
+    assert_eq!(report["tests"][0]["failure"]["kind"], "byte_range");
+    assert_eq!(report["differential"]["status"], "TESTED");
 }

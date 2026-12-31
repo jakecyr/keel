@@ -114,7 +114,10 @@ fn main() effects {fs.read,fs.write,process.exec,clock.read} {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let denied = Command::new(&binary).current_dir(&temp.0).output().unwrap();
+    let denied = Command::new(&binary)
+        .current_dir(&temp.0)
+        .fixture_output()
+        .unwrap();
     assert!(!denied.status.success());
     assert!(String::from_utf8_lossy(&denied.stderr).contains("permission_denied_write"));
     // Inherit an extra descriptor into the native parent; its children must not
@@ -153,4 +156,108 @@ fn main() effects {fs.read,fs.write,process.exec,clock.read} {
         fs::read_to_string(temp.0.join("untouched")).unwrap(),
         "original"
     );
+}
+
+#[test]
+fn simulated_clock_is_test_local_and_preserves_application_effects() {
+    for src in [
+        r#"test "no fixture" { clock.millis() }"#,
+        r#"test "no fixture" { test.advance_clock(1) }"#,
+        r#"fn bad() effects { clock.read } { test.advance_clock(1) }"#,
+        r#"fn now() effects { clock.read } { clock.millis() } test "bad" { now() }"#,
+        r#"test "no io" with clock(1) { io.println("hello") }"#,
+        r#"test "ok" with clock(1) { clock.millis() } test "bad" { clock.millis() }"#,
+        r#"fn bad() effects { clock.read } requires clock.millis() >= 0 {}"#,
+    ] {
+        rejected(src, "effect_not_allowed");
+    }
+    rejected(r#"test "bad" with clock(-1) {}"#, "syntax");
+    rejected(r#"fn bad() effects { test.clock } {}"#, "effect");
+    rejected(
+        r#"test "bad" with clock(0) { test.advance_clock("1") }"#,
+        "type_mismatch",
+    );
+    let source = r#"
+        fn expired(deadline: Int) -> Bool effects { clock.read } {
+            return clock.millis() >= deadline
+        }
+        property "fresh clock" (n in gen.int(min: 0, max: 200)) with clock(99) {
+            assert !expired(100)
+            test.advance_clock(n)
+            assert expired(100) == (n >= 1)
+            assert clock.millis() == 99 + n
+        }
+        test "boundary" with clock(10) {
+            assert !expired(11)
+            test.advance_clock(1)
+            assert expired(11)
+        }
+    "#;
+    let (program, analysis) = checked(source).unwrap();
+    let result = test_engine(
+        source,
+        &program,
+        &analysis,
+        &[
+            "--engine".into(),
+            "both".into(),
+            "--affected-by".into(),
+            "expired".into(),
+        ],
+    )
+    .unwrap();
+    assert_eq!(result["status"], "TESTED", "{result}");
+    assert_eq!(result["tests"][0]["clock_start_ms"], 99);
+    assert_eq!(
+        result["differential"]["reference"]["tests"][1]["clock_start_ms"],
+        10
+    );
+    assert!(!native::emit(&program, &analysis, false).contains("#define KEEL_TEST_CLOCK"));
+}
+
+#[test]
+fn clock_faults_and_shrinking_agree_across_engines() {
+    let source = r#"
+        test "negative" with clock(0) { test.advance_clock(-1) }
+        test "overflow" with clock(9223372036854775807) { test.advance_clock(1) }
+        property "deadline" (n in gen.int(min: 0, max: 100)) with clock(10) {
+            test.advance_clock(n)
+            assert clock.millis() < 13
+        }
+    "#;
+    let (program, analysis) = checked(source).unwrap();
+    let result = test_engine(
+        source,
+        &program,
+        &analysis,
+        &["--engine".into(), "both".into()],
+    )
+    .unwrap();
+    assert_eq!(result["status"], "FAILED");
+    assert_eq!(result["differential"]["status"], "TESTED", "{result}");
+    assert_eq!(
+        result["tests"][0]["failure"]["kind"],
+        "negative_clock_advance"
+    );
+    assert_eq!(result["tests"][1]["failure"]["kind"], "overflow");
+    assert_eq!(result["tests"][2]["failure"]["replay"]["value"], 3);
+    let replay = test_engine(
+        source,
+        &program,
+        &analysis,
+        &[
+            "--engine".into(),
+            "both".into(),
+            "--filter".into(),
+            "deadline".into(),
+            "--value".into(),
+            "3".into(),
+        ],
+    )
+    .unwrap();
+    assert_eq!(
+        replay["tests"][0]["failure"]["offset"],
+        result["tests"][2]["failure"]["offset"]
+    );
+    assert_eq!(replay["differential"]["status"], "TESTED");
 }

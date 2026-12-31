@@ -69,3 +69,26 @@ class SiteEvidenceTests(unittest.TestCase):
         self.save_summary()
         with patch.object(site, "ROOT", self.root), self.assertRaises(AssertionError):
             site.workflow_report("example")
+
+
+class ReuseEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.report = json.loads((site.ROOT / "benchmarks/results/reuse-2026-12-30.json").read_text())
+
+    def test_cache_fill_is_separate_and_summary_must_match_observations(self):
+        timings = site.reuse_report(self.report)
+        initial = next(x for x in self.report["samples"] if x["mode"] == "reuse" and not x["edit"])
+        self.assertEqual(timings["cold"], initial["ms"])
+        self.report["median_ms"]["reuse"] = 1
+        with self.assertRaises(AssertionError):
+            site.reuse_report(self.report)
+
+    def test_cannot_promote_missing_samples_or_a_cached_pass_as_a_fresh_run(self):
+        fresh = next(x for x in self.report["samples"] if x["mode"] == "test")
+        fresh["reused_tests"] = 1
+        with self.assertRaises(AssertionError):
+            site.reuse_report(self.report)
+        fresh["reused_tests"] = 0
+        self.report["samples"].pop()
+        with self.assertRaises(AssertionError):
+            site.reuse_report(self.report)
