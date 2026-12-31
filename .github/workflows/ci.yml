@@ -1,6 +1,8 @@
 name: compiler-and-native-e2e
 on:
   push:
+    branches: [master]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -8,6 +10,10 @@ on:
         description: Run full local toolchain measurements and known engineering thresholds
         type: boolean
         default: false
+# A PR tests the merge result. Always finish master and release verification.
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -64,6 +70,11 @@ jobs:
           python3 -m unittest discover -s examples/jev_pong -p 'test_*.py' -v
       - name: Release build
         run: cargo build --release --locked
+      - name: Agent workflow and measurement smoke
+        run: |
+          ./target/release/keel verify examples/ordered.keel --summary --json > build/ci-reports/ordered.json
+          ./target/release/keel bench examples/ordered.keel --samples 3 --json > build/ci-reports/ordered-bench.json
+          python3 benchmarks/agent_loop.py --before target/release/keel --after target/release/keel --repeats 2 --declarations 80 --output build/ci-reports/agent-smoke.json
       - name: Verify the site against both engines and WebAssembly
         run: |
           python3 scripts/site_demo.py

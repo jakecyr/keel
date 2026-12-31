@@ -1437,3 +1437,35 @@ fn wasm_exports_preserve_checked_arithmetic_loops_short_circuit_and_contracts() 
         assert_eq!(bytes, fs::read(w.path("kernel.wasm")).unwrap());
     }
 }
+
+#[test]
+fn incremental_workers_reexecute_cases_and_reject_damaged_or_changed_binaries() {
+    let w = Workspace::new();
+    let source = r#"fn val() -> Int { return 3 }
+property "fresh" (x in gen.int(min: 0, max: 10)) { assert val() + x == 3 + x }"#;
+    w.write("worker.keel", source);
+    let args = ["test", "worker.keel", "--incremental", "--engine", "both"];
+    let cold = cached(&w, &args, true);
+    assert_eq!(cold["build"]["reused_test_worker"], false);
+    let mut changed = args.to_vec();
+    changed.extend(["--cases", "7", "--seed", "93"]);
+    let hot = cached(&w, &changed, true);
+    assert_eq!(hot["build"]["reused_test_worker"], true);
+    assert_eq!(hot["tests"][0]["seed"], 93);
+    assert_eq!(hot["tests"][0]["cases"], 7);
+    assert_ne!(hot["tests"][0]["cached"], true);
+    let worker = fs::read_dir(w.path("cache/v1"))
+        .unwrap()
+        .flatten()
+        .find(|file| file.file_name().to_string_lossy().starts_with("worker-"))
+        .unwrap();
+    fs::write(worker.path(), b"broken").unwrap();
+    assert_eq!(
+        cached(&w, &args, true)["build"]["reused_test_worker"],
+        false
+    );
+    w.write("worker.keel", &source.replace("return 3", "return 4"));
+    let failed = cached(&w, &args, false);
+    assert_eq!(failed["build"]["reused_test_worker"], false);
+    assert_eq!(failed["status"], "FAILED");
+}

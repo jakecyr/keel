@@ -748,6 +748,22 @@ impl Evaluator<'_> {
                 state: "BLOCKED",
             });
         }
+        if matches!(name, "list.sort" | "list.reverse") {
+            let ExprKind::Edit(binding) = &args[0].kind else {
+                return Err(Fault::failed("reference_edit_required", at));
+            };
+            let target = Self::binding(env, binding, at)?;
+            let mut target = target.borrow_mut();
+            let Val::List(values) = &mut *target else {
+                return Err(Fault::failed("reference_type_error", at));
+            };
+            if name == "list.sort" {
+                values.sort_unstable();
+            } else {
+                values.reverse();
+            }
+            return Ok(Val::Unit);
+        }
         if name == "list.push" || name == "list.set" {
             let Some(Expr {
                 kind: ExprKind::Edit(name),
@@ -808,6 +824,27 @@ impl Evaluator<'_> {
             "text.parse_int" => Val::Result(parse_integer(values[0].text()?)),
             "list.new" => Val::List(Vec::new()),
             "list.len" => Val::Int(values[0].list()?.len() as i64),
+            "list.sum" => Val::Int(
+                values[0]
+                    .list()?
+                    .iter()
+                    .try_fold(0_i64, |a, b| a.checked_add(*b))
+                    .ok_or_else(|| Fault::failed("overflow", at))?,
+            ),
+            "list.lower_bound" => {
+                let xs = values[0].list()?;
+                let key = values[1].integer()?;
+                let (mut lo, mut hi) = (0, xs.len());
+                while lo < hi {
+                    let mid = lo + (hi - lo) / 2;
+                    if xs[mid] < key {
+                        lo = mid + 1;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                Val::Int(lo as i64)
+            }
             "list.contains" => Val::Bool(values[0].list()?.contains(&values[1].integer()?)),
             "list.at" | "list.get" => {
                 let index = values[1].integer()?;

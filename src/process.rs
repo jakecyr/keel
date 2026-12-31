@@ -67,7 +67,8 @@ fn drain(
     let mut buf = [0_u8; 8192];
     let mut truncated = false;
     loop {
-        if Instant::now() >= deadline || (stop.load(Ordering::Acquire) && out.len() >= cap) {
+        if Instant::now() >= deadline {
+            truncated = true;
             break;
         }
         match stream.read(&mut buf) {
@@ -91,9 +92,50 @@ fn drain(
 }
 
 pub fn capture(command: &mut Command, timeout_ms: u64, memory_mib: u64) -> Result<Output, String> {
+    capture_output(command, timeout_ms, memory_mib, None)
+}
+
+#[cfg(unix)]
+fn nonblocking(stream: &impl std::os::fd::AsRawFd) -> Result<(), String> {
+    // SAFETY: this descriptor belongs to a pipe and stays open during both calls.
+    unsafe {
+        let fd = stream.as_raw_fd();
+        let flags = libc::fcntl(fd, libc::F_GETFL);
+        if flags < 0 || libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) < 0 {
+            return Err(io::Error::last_os_error().to_string());
+        }
+    }
+    Ok(())
+}
+
+fn pipe_reader(
+    stream: impl Read + Send + 'static,
+    stop: Arc<AtomicBool>,
+    deadline: Instant,
+) -> thread::JoinHandle<(Vec<u8>, bool)> {
+    thread::spawn(move || {
+        drain(
+            stream,
+            64 * 1024,
+            stop,
+            deadline + Duration::from_millis(250),
+        )
+    })
+}
+
+pub fn capture_output(
+    command: &mut Command,
+    timeout_ms: u64,
+    memory_mib: u64,
+    stdout: Option<&mut Vec<u8>>,
+) -> Result<Output, String> {
     command
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(if stdout.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stderr(Stdio::piped());
     #[cfg(unix)]
     {
@@ -145,28 +187,20 @@ pub fn capture(command: &mut Command, timeout_ms: u64, memory_mib: u64) -> Resul
         .stderr
         .take()
         .ok_or("missing subprocess error stream")?;
+    let stop = Arc::new(AtomicBool::new(false));
     #[cfg(unix)]
     {
-        use std::os::fd::AsRawFd;
-        // SAFETY: owned, valid pipe descriptor; only adds nonblocking behavior.
-        unsafe {
-            let fd = stderr.as_raw_fd();
-            let flags = libc::fcntl(fd, libc::F_GETFL);
-            if flags < 0 || libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) < 0 {
-                return Err(io::Error::last_os_error().to_string());
-            }
+        nonblocking(&stderr)?;
+        if let Some(pipe) = &child.0.stdout {
+            nonblocking(pipe)?;
         }
     }
-    let stop = Arc::new(AtomicBool::new(false));
-    let reader_stop = stop.clone();
-    let reader = thread::spawn(move || {
-        drain(
-            stderr,
-            64 * 1024,
-            reader_stop,
-            deadline + Duration::from_millis(250),
-        )
-    });
+    let reader = pipe_reader(stderr, stop.clone(), deadline);
+    let out_reader = child
+        .0
+        .stdout
+        .take()
+        .map(|p| pipe_reader(p, stop.clone(), deadline));
     let mut timed_out = false;
     let status = loop {
         match child.0.try_wait() {
@@ -184,7 +218,12 @@ pub fn capture(command: &mut Command, timeout_ms: u64, memory_mib: u64) -> Resul
     // A compiler wrapper must not leave grandchildren holding our pipes open.
     child.kill_group();
     stop.store(true, Ordering::Release);
-    let (stderr, truncated) = reader.join().map_err(|_| "subprocess reader panicked")?;
+    let (stderr, mut truncated) = reader.join().map_err(|_| "subprocess reader panicked")?;
+    if let (Some(dest), Some(worker)) = (stdout, out_reader) {
+        let (data, cut) = worker.join().map_err(|_| "subprocess reader panicked")?;
+        *dest = data;
+        truncated |= cut;
+    }
     Ok(Output {
         status,
         stderr: String::from_utf8_lossy(&stderr).into_owned(),

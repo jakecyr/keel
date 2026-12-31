@@ -81,16 +81,30 @@ You'll see `Hello from Keel!`. Open **`src/main.keel`** to start writing; your t
 
 Already in a project folder? Run `keel init` there. It preserves existing source files and human-written agent instructions.
 
+For a quick practice run from the compiler checkout, try these commands after
+building the local CLI. The first shows the tests without running them.
+
+```sh
+keel test examples/ordered.keel --affected-by frequency --list --json
+keel test examples/ordered.keel --affected-by frequency --engine reference --summary
+keel verify examples/ordered.keel --summary
+keel bench examples/ordered.keel --samples 9 --json
+```
+
+See the [agent protocol](docs/agent-protocol.md), [package guide](docs/packages.md)
+and [Blood comparison](docs/blood-comparison.md) for replication steps and limits.
+
 ## 3. Start your coding agent
 
 Open your new project in your coding agent, then paste:
 
 ```text
-Read AGENTS.md and run `keel agent context . --json` before editing.
+Read AGENTS.md and run `keel agent context . --compact --json` before editing.
+Find existing helpers with `keel agent search QUERY` and `keel pkg search QUERY`.
 Use Keel's built-in language guides rather than guessing the syntax.
 Keep approved acceptance tests independent of the implementation.
 Inspect affected tests and replay any failure at its reported revision.
-After changes, format, check, lint, and run `keel test . --engine both`.
+After changes, run `keel verify . --summary --json` for fresh acceptance checks.
 Report any failures or incomplete results.
 ```
 

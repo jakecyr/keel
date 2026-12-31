@@ -1,6 +1,7 @@
 mod agent;
 #[cfg(test)]
 mod audit_tests;
+mod bench;
 mod cache;
 mod check;
 mod cli;
@@ -11,6 +12,7 @@ mod generate;
 mod impact;
 mod lint;
 mod native;
+mod packages;
 mod process;
 mod project;
 mod service;
@@ -21,6 +23,7 @@ mod terminal;
 mod tests;
 #[cfg(test)]
 mod tooling_tests;
+mod verify;
 mod wasm;
 
 use check::Analysis;
@@ -496,6 +499,12 @@ fn test_engine(
     if options.incremental && engine == "reference" {
         return Err("--incremental needs a native engine".into());
     }
+    if args.iter().any(|a| a == "--list") {
+        let tests=program.tests.iter().map(|t|json!({"name":t.name,"offset":t.at,"fixtures":t.fixtures,"clock":t.clock_start_ms,"kind":if t.paths.is_some(){"model"}else if t.generator.is_some()||!t.inputs.is_empty(){"property"}else{"example"}})).collect::<Vec<_>>();
+        return Ok(
+            json!({"status":if !analysis.holes.is_empty(){"INCOMPLETE"}else if tests.is_empty(){"UNKNOWN"}else{"PLANNED"},"revision":revision(source),"executed":0,"tests":tests,"holes":analysis.holes,"selection":selection.as_ref().map(|s|&s.report)}),
+        );
+    }
     let mut report = if args.iter().any(|a| a == "--reuse-tests")
         && options.input.is_none()
         && options.replay.is_none()
@@ -639,6 +648,20 @@ fn inspect(source: &str, program: &Program, analysis: &Analysis, args: &[String]
     let mut remaining = limit;
     let mut incomplete = false;
     let mut functions = Vec::new();
+    // Preserve BTreeMap caller order without a graph scan per declaration.
+    let declarations = program
+        .functions
+        .iter()
+        .map(|f| (f.name.as_str(), f))
+        .collect::<BTreeMap<_, _>>();
+    let mut reverse = BTreeMap::<&str, Vec<&str>>::new();
+    for (from, edges) in &analysis.calls {
+        for to in edges {
+            if selected.as_ref().is_none_or(|s| s == to) {
+                reverse.entry(to).or_default().push(from);
+            }
+        }
+    }
     for f in &program.functions {
         if selected.as_ref().is_some_and(|s| s != &f.name) {
             continue;
@@ -647,17 +670,15 @@ fn inspect(source: &str, program: &Program, analysis: &Analysis, args: &[String]
         let snippet: String = full.chars().take(remaining).collect();
         remaining = remaining.saturating_sub(snippet.chars().count());
         incomplete |= snippet.len() < full.len();
-        let dependencies=analysis.calls.get(&f.name).cloned().unwrap_or_default().into_iter().map(|name| {
-            if let Some(target)=program.functions.iter().find(|f|f.name==name) { json!({"name":name,"interface":source[target.start..target.body_start].trim(),"effects":target.effects}) }
-            else if let Some(b)=check::builtin(&name) { json!({"name":name,"parameters":b.params,"result":b.result,"effects":b.effects,"trusted_host_adapter":true}) }
+        let dependencies=analysis.calls.get(&f.name).into_iter().flatten().map(|name| {
+            if let Some(target)=declarations.get(name.as_str()) { json!({"name":name,"interface":source[target.start..target.body_start].trim(),"effects":target.effects}) }
+            else if let Some(b)=check::builtin(name) { json!({"name":name,"parameters":b.params,"result":b.result,"effects":b.effects,"trusted_host_adapter":true}) }
             else { json!({"name":name}) }
         }).collect::<Vec<_>>();
-        let callers = analysis
-            .calls
-            .iter()
-            .filter(|(_, calls)| calls.contains(&f.name))
-            .map(|(n, _)| n)
-            .collect::<Vec<_>>();
+        let callers = reverse
+            .get(f.name.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
         functions.push(json!({"target":format!("fn:{}",f.name),"name":f.name,"public":f.public,"generics":f.generics,"parameters":f.params,"result":f.result,"effects":f.effects,"source":snippet,"dependencies":dependencies,"callers":callers,"contracts":{"requires":f.requires.len(),"ensures":f.ensures.len(),"assurance":"ENFORCED when executed"}}));
     }
     if functions.is_empty() && selected.is_some() {
@@ -882,7 +903,7 @@ fn review(source: &str, program: &Program, args: &[String]) -> Result<Value> {
 }
 fn usage() {
     terminal::document(
-        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel lock PROJECT [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--profile] [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [--profile] [--target native|wasm] [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--profile] [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--profile] [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
+        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel bench PROJECT [--samples N] [--max-median-us N] [--json]\n  keel verify PROJECT [--workspace] [--summary] [--json]\n  keel lock PROJECT [--json]\n  keel pkg list|info|why|search|add|remove|update|fetch [--project DIR] [--dry-run]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--profile] [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [--profile] [--target native|wasm] [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--profile] [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--list | --summary] [--profile] [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent search QUERY [--json]\n  keel agent context [FILE_OR_PROJECT] [--compact] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol|packages [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
     );
 }
 fn execute() -> Result<i32> {
@@ -908,13 +929,23 @@ fn execute() -> Result<i32> {
         terminal::document(&format!("keel {}", env!("CARGO_PKG_VERSION")));
         return Ok(0);
     }
+    if args[0] == "pkg" {
+        let result = packages::execute(&args[1..])?;
+        println!("{}", serde_json::to_string_pretty(&result).unwrap());
+        return Ok(0);
+    }
     if args[0] == "agent" {
         let mut progress =
             terminal::Progress::new(args.iter().any(|a| a == "--json"), "Reading agent context");
         let result = agent::execute(&args)?;
         progress.finish();
         let json_output = args.iter().any(|a| a == "--json");
-        if !json_output && let Some(content) = result.get("content").and_then(Value::as_str) {
+        if json_output
+            && (args.iter().any(|a| a == "--compact") || args.get(1).is_some_and(|s| s == "search"))
+        {
+            println!("{result}");
+        } else if !json_output && let Some(content) = result.get("content").and_then(Value::as_str)
+        {
             terminal::reference(content);
         } else {
             report(&result, json_output);
@@ -1003,6 +1034,12 @@ fn execute() -> Result<i32> {
     let path = PathBuf::from(args.get(1).ok_or("expected source file")?);
     let json_output = args.iter().any(|a| a == "--json");
     let mut progress = terminal::Progress::new(json_output, "Loading project");
+    if command == "verify" && args.iter().any(|s| s == "--workspace") {
+        let value = verify::workspace(&path, &args)?;
+        progress.finish();
+        println!("{value}");
+        return Ok(if value["status"] == "TESTED" { 0 } else { 1 });
+    }
     if command == "lock" {
         let value = project::Project::lock(&path)?;
         progress.finish();
@@ -1036,7 +1073,7 @@ fn execute() -> Result<i32> {
         "lint" => "Linting bindings and effects",
         "fmt" => "Formatting source",
         "build" | "run" => "Building native executable",
-        "test" => "Building and running tests",
+        "test" | "verify" => "Checking tests",
         "edit" => "Validating structural edits",
         "review" => "Reviewing source changes",
         "inspect" => "Inspecting project symbols",
@@ -1181,7 +1218,9 @@ fn execute() -> Result<i32> {
             }
             result
         }
+        "bench" => bench::run(source, &program, &analysis, &args)?,
         "test" => test_engine(source, &program, &analysis, &args)?,
+        "verify" => verify::project(&project, &program, &analysis, &args)?,
         "edit" => {
             if project.manifest.is_none() && project.parts[0].protected {
                 return Err("acceptance_protected: this file is listed in its containing project's acceptance tests or dependencies".into());
@@ -1222,13 +1261,21 @@ fn execute() -> Result<i32> {
     if !packages.is_empty() {
         value["packages"] = json!(packages);
     }
+    let summary = args.iter().any(|a| a == "--summary");
+    if summary {
+        agent::summarize(&mut value);
+    }
     project.annotate(&mut value);
     let failed = matches!(
         value["status"].as_str(),
         Some("FAILED" | "BLOCKED" | "UNKNOWN" | "INCOMPLETE")
     );
     progress.finish();
-    terminal::report(&value, json_output, Some(&project));
+    if command == "bench" || summary || args.iter().any(|a| a == "--list") {
+        println!("{value}");
+    } else {
+        terminal::report(&value, json_output, Some(&project));
+    }
     Ok(if failed { 1 } else { 0 })
 }
 fn main() {

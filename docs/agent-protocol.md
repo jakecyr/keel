@@ -3,6 +3,9 @@
 The installed CLI carries its documentation, so agents do not need repository checkout paths or web access:
 
 ```sh
+keel agent context . --compact --json
+keel agent search list.lower_bound --json
+keel agent spec packages
 keel agent commands --json
 keel agent context --json
 keel agent context . --symbol route --json
@@ -15,6 +18,29 @@ keel api list.get --json
 `agent context` combines the compact language reference, command catalog, optional project metadata, and a bounded `inspect` bundle. Without a project argument it returns bootstrap instructions. `--max-chars N` controls implementation snippets; metadata and the reference are additional. `incomplete` indicates source truncation. Test-file protection, holes, and unsupported language features are explicit. These documents are versioned with the binary; `keel --version` identifies the toolchain.
 
 `agent spec` is read-only. Topics `language`, `collections`, and `protocol` select the embedded references. `agent commands` provides machine-readable command purposes. There is no model provider dependency.
+
+## Small responses and acceptance
+
+`keel agent context . --compact --json` returns a revision, function
+signatures, type names, holes and counts. The default 3,000-character
+budget covers signatures. When `incomplete` is true, increase `--max-chars`
+or request `--symbol NAME` for an implementation, dependencies, callers,
+source location, protection and affected tests. Full context remains available.
+`keel agent search QUERY` finds up to ten matching lines in the installed
+guides. All search terms must occur on the same line, ignoring case.
+
+`keel test . --list --affected-by NAME --json` uses the same checked selection
+as execution and returns PLANNED with zero executed tests. Empty selections
+are UNKNOWN. For a shorter report, pass `--summary` to test or verify.
+Successful rows are counted, including cached rows. Failures, bounded model
+results, mismatches and replay data remain visible. Reported cases may
+include historical passes. Omit summary for per-case details and traces.
+
+`keel verify . --summary --json` checks formatting, types, ownership,
+effects, holes and lint warnings. It runs every test fresh under both engines
+when those checks pass. Selection and reuse flags are rejected. In CI, use the
+exit code and retain the JSON. Use `--workspace` for an explicit set of projects.
+`keel agent spec packages` covers lock review, workspace limits and pinned sources.
 
 ## Focused validation
 
@@ -102,7 +128,11 @@ The final command always compiles and executes afresh. Use it for acceptance.
 The two flags are independent.
 
 - `--incremental` on build, run or native tests compiles separate C objects and
-  links a new binary. Small programs get one object per declaration plus a
+  links a new application binary. For native tests without the XML adapter,
+  an exact match of every object key can also restore the linked worker.
+  Check `build.reused_test_worker`. Its cases still run under the requested
+  seed and limits unless historical passes are requested separately.
+  Small programs get one object per declaration plus a
   driver. Larger projects group declarations to limit compiler invocations.
   Global state lives in the driver, including permission checks and test services.
   The key includes the Keel executable, C toolchain, flags, expanded system
@@ -127,6 +157,18 @@ when an absolute override is set. It contains executable build artifacts and
 test metadata. Use a trusted local directory. Entries have integrity checks,
 without authentication against the owner. No automatic eviction runs. The
 versioned cache directory is disposable when no build is using it.
+
+## Process benchmarks
+
+`keel bench . --samples 9 --max-median-us 20000 --json` compiles once,
+warms up once, then launches the executable for every sample. Only a main
+with no effects or stdout is eligible. Every run must succeed and produce
+identical stdout within the 64 KiB capture limit. Include assertions for
+correctness. Empty stdout alone proves nothing. The optional median budget
+fails the command if exceeded. The default timeout is 5 seconds per run.
+Results include compilation time, raw microseconds, median, nearest-rank p95,
+architecture and stdout digest. Startup, polling and output capture affect
+short samples. This measures a whole process and does not time individual calls.
 
 ## Profiling
 

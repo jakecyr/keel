@@ -350,3 +350,13 @@ Native builds select ARM64 NEON, SSE2 or scalar code at compile time and handle
 short or trailing elements without reading beyond the payload. The evaluator
 uses scalar operations. [scans.keel](../examples/scans.keel) includes an
 independent integer-counting loop.
+
+### Ordered integer lists
+
+`list.sort(edit xs)` sorts ascending in place. `list.reverse(edit xs)` reverses
+in place. Both require exclusive mutable access. `list.sum(xs)` adds from left
+to right with checked overflow and returns zero for an empty list.
+`list.lower_bound(xs, key)` takes an **ascending** list and returns the first
+index with a value at least the key, or the list length. It takes logarithmic
+time and does not check ordering. Use `list.get` at the result when the key
+may be absent. Use `list.contains` on unsorted inputs.

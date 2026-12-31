@@ -160,6 +160,9 @@ impl Service {
                 _ => unreachable!(),
             },
         };
+        if method == "test" && args.iter().any(|s| s == "--summary") {
+            crate::agent::summarize(&mut result);
+        }
         if let Some(project) = project {
             project.annotate(&mut result);
         }

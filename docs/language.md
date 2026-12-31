@@ -28,7 +28,10 @@ Commit both files and the package source. A missing or changed pin stops
 validation. Never relock an unexpected change to make a test pass.
 There are no registry downloads or build scripts.
 
-Each dependency is one file inside the project root with a single namespace
+See [packages](packages.md) for the offline catalog, explicit fetch, workspace
+verification and optional exact `toolchain` field. Bundled providers use a
+`keel:NAME` source identifier and pin the embedded bytes. Each local dependency
+is one file inside the project root with a single namespace
 matching the manifest key, at least one public function, and no tests or type
 declarations. Use a lowercase initial and avoid standard library namespaces.
 Packages may call each other's public functions if both are listed. The lock
@@ -470,3 +473,13 @@ returns `Result<Int, Text>`; `json.set(document, pointer, replacement_json)` ret
 `Result<Text, Text>` and only replaces existing values. Use `json.quote` to encode
 string replacements. Bounds and exact semantics are in the stdlib guide; the
 runnable example is `examples/catalog_api`.
+
+### Ordered integer lists
+
+`list.sort(edit xs)` sorts ascending in place. `list.reverse(edit xs)` reverses
+in place. Both require exclusive mutable access. `list.sum(xs)` adds from left
+to right with checked overflow and returns zero for an empty list.
+`list.lower_bound(xs, key)` takes an **ascending** list and returns the first
+index with a value at least the key, or the list length. It takes logarithmic
+time and does not check ordering. Use `list.get` at the result when the key
+may be absent. Use `list.contains` on unsorted inputs.

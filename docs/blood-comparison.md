@@ -11,6 +11,60 @@ and the integrated compiler with Blood
 [7d1a78e](https://github.com/anomalyco/blood/tree/7d1a78ee168ae5abf08772b22d0c817fffd873ee)
 on December 30, 2026. Both languages are experimental.
 
+## Direct comparison on December 31, 2026
+
+The [raw observations](../benchmarks/results/agent-loop-2026-12-31.json)
+and [reproduction instructions](../benchmarks/README.md#inspect-output-size-and-compare-the-feedback-loop)
+cover nine runs per command on one Apple Silicon Mac. The Blood executable
+was [0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28).
+The capability review also checked its
+[development guides at 28be019](https://github.com/anomalyco/blood/tree/28be0190c321b4931529a9ff4384b8f5f8667dcd/docs/guide).
+The two versions may differ.
+
+| Task | Median elapsed time |
+| --- | ---: |
+| Inspect 2,001 functions in Keel at `86b1449469` | 31.60 ms |
+| Inspect the same project with indexed declarations and callers | 13.09 ms |
+| Execute one Keel example in the reference engine | 3.93 ms |
+| Run one Blood native test with verdict reuse disabled | 41.57 ms |
+| Run one Keel native test with a warm incremental worker | 79.65 ms |
+| Compile and run one Keel native test from scratch | 126.04 ms |
+
+The inspection comparison requires identical decoded reports. The worker
+reuses a linked executable and runs the test again. Blood has the faster
+native feedback path here. Keel agents can use the reference engine while
+editing and require both engines for acceptance.
+
+For a two-million-step integer recurrence with an independent final assertion,
+median process times were 8.13 ms for Keel, 8.37 ms for Blood and 8.44 ms for
+Rust. This includes startup. The differences are small, compiler defaults
+vary, and the result does not establish a general speed ranking.
+
+| CLI output on the same fixture | Full tokens | Reduced tokens | What the smaller response omits |
+| --- | ---: | ---: | --- |
+| Agent context | 342,052 | 1,455 | Full guide, command catalog, graph and signatures past the character budget |
+| 64 passing reference examples | 2,942 | 106 | Individual passing rows |
+
+Counts use `o200k_base` on normalized stdout. The compact map is **partial**.
+Use the revision to fetch the relevant symbol. A full interaction may need
+additional turns. Neither response sizes nor wall times measure task acceptance,
+total model tokens or spending.
+
+## Choosing the next capability
+
+| Area | This Keel update | Remaining work relative to Blood |
+| --- | --- | --- |
+| Performance | One call index per inspection, linked test workers, ordered integer operations, bounded whole-process `bench` with output checks and a median budget | Investigate native compiler startup and worker launch separately. Blood supports per-function benchmarks, profiles, LTO and PGO. |
+| Language | Checked list sum, in-place sort and reverse, binary lower bound, mathematical properties in both engines | Numeric widths, floats, general generic containers, traits, closures, byte views and broader target support need type and runtime designs. |
+| Packages | Offline catalog, bundled `stats` and `ordered`, explicit GitHub file fetch with independent checksum, reviewed per-package pin updates, manifest version pin and workspace verification | Blood supports multi-file packages, graph resolution, test dependencies, per-dependency capability grants and toolchain switching. Keel loads explicitly listed function packages. |
+| Agent feedback | Searchable installed guides, compact signatures, test plans, failure-preserving summaries and one fresh verify command | The next experiment needs identical hidden tasks, tools and budgets. Keep every attempt, including timeouts, and price only observed usage. |
+| Concurrency and testing | Existing seeded task scopes, deterministic fixtures, shrinking and bounded model checks remain available | Channels, cancellation propagation across services, crash sweeps and larger simulation libraries are separate work. |
+| CI | Test the PR merge result once, run a small workflow smoke without model calls and preserve strict checks. Release preparation supports a read-only plan when automation cannot authenticate. | Native Windows builds, a broader target matrix and independent release review remain open. |
+
+See the [package workflow](packages.md) and [agent protocol](agent-protocol.md)
+for exact supported commands. This table distinguishes implemented behavior
+from future design work.
+
 ## Try the changes
 
 From the Keel repository after `cargo build --release --locked`, use the
@@ -142,7 +196,7 @@ offsets, shared helpers or an empty cache can eliminate the benefit.
 A cache hit cannot demonstrate what a fresh test would do today. Use the
 full fresh suite for acceptance. [Reproduce the comparison](../benchmarks/README.md#measure-local-reuse).
 
-## Seven changes for agents and their limits
+## Earlier seven changes for agents and their limits
 
 | Area | Blood capability | What this Keel branch implements |
 | --- | --- | --- |

@@ -391,3 +391,28 @@ CRLF headers, and body to a named four-Text handler. `http.path` returns the
 path before `?`; `http.query` and `http.header` return text results and reject
 duplicate matches. Read [the catalog example](examples/catalog_api/README.md)
 for a complete API and [the standard library](docs/stdlib.md) for limits.
+
+### Ordered integer lists
+
+`list.sort(edit xs)` sorts ascending in place. `list.reverse(edit xs)` reverses
+in place. Both require exclusive mutable access. `list.sum(xs)` adds from left
+to right with checked overflow and returns zero for an empty list.
+`list.lower_bound(xs, key)` takes an **ascending** list and returns the first
+index with a value at least the key, or the list length. It takes logarithmic
+time and does not check ordering. Use `list.get` at the result when the key
+may be absent. Use `list.contains` on unsorted inputs.
+
+```keel
+test "ordered list lookup" {
+    var prices = [4, 2, 4, 1]
+    list.sort(edit prices)
+    assert list.lower_bound(prices, 4) == 2
+    assert list.lower_bound(prices, 9) == 4
+    assert list.sum(prices) == 11
+    list.reverse(edit prices)
+    assert prices == [4, 4, 2, 1]
+}
+```
+
+Run `keel agent spec packages` for the local and bundled package workflow.
+Use `keel verify . --summary` to check formatting and lint and run both test engines.

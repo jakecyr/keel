@@ -439,6 +439,10 @@ impl<'a> Emitter<'a> {
                         "list.len" => "k_list_len",
                         "list.get" => "k_list_get",
                         "list.at" => "k_list_at",
+                        "list.sort" => "k_list_sort",
+                        "list.reverse" => "k_list_reverse",
+                        "list.lower_bound" => "k_list_lower_bound",
+                        "list.sum" => "k_list_sum",
                         "list.contains" => "k_list_contains",
                         "list.push" => "k_list_push",
                         "list.set" => "k_list_set",
@@ -518,7 +522,11 @@ impl<'a> Emitter<'a> {
                 if target.starts_with("k_mock_")
                     || matches!(
                         name.as_str(),
-                        "list.at" | "list.set" | "test.advance_clock" | "text.count_byte"
+                        "list.at"
+                            | "list.set"
+                            | "list.sum"
+                            | "test.advance_clock"
+                            | "text.count_byte"
                     )
                 {
                     if !arguments.is_empty() {

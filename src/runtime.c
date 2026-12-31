@@ -127,6 +127,35 @@ static KOption k_none(void) { return (KOption){0}; }
 static KOption k_list_get(KList list, int64_t index) { return index >= 0 && (uint64_t)index < list.len ? k_some(list.ptr[index]) : k_none(); }
 static int64_t k_list_at(KList list, int64_t index, size_t at) { if (index < 0 || (uint64_t)index >= list.len) k_fail("bounds", at); return list.ptr[index]; }
 static void k_list_set(KList *list, int64_t index, int64_t value, size_t at) { if (index < 0 || (uint64_t)index >= list->len) k_fail("bounds", at); list->ptr[index] = value; }
+static int k_compare_int(const void *lhs, const void *rhs) {
+    int64_t a = *(const int64_t *)lhs, b = *(const int64_t *)rhs;
+    return (a > b) - (a < b);
+}
+static void k_list_sort(KList *list) {
+    if (list->len > 1) qsort(list->ptr, list->len, sizeof(int64_t), k_compare_int);
+}
+static void k_list_reverse(KList *list) {
+    for (size_t i = 0; i < list->len / 2; ++i) {
+        size_t j = list->len - 1 - i;
+        int64_t tmp = list->ptr[i];
+        list->ptr[i] = list->ptr[j];
+        list->ptr[j] = tmp;
+    }
+}
+static int64_t k_list_lower_bound(KList list, int64_t value) {
+    size_t lo = 0, hi = list.len;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (list.ptr[mid] < value) lo = mid + 1;
+        else hi = mid;
+    }
+    return (int64_t)lo;
+}
+static int64_t k_list_sum(KList list, size_t at) {
+    int64_t sum = 0;
+    for (size_t i = 0; i < list.len; ++i) sum = k_add(sum, list.ptr[i], at);
+    return sum;
+}
 static bool k_list_contains(KList list, int64_t value) {
     /* Compare whole blocks without per-element branches so the C compiler
        can vectorize. Never read the uninitialized capacity past len. */

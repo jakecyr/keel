@@ -196,12 +196,19 @@ pub fn compile(
         .chunks(size)
         .map(|chunk| ("KEEL_UNIT", chunk.concat()))
         .chain(std::iter::once(("KEEL_DRIVER", units.driver)));
+    // Only self-contained test workers can skip linking. Every test still
+    // executes with this invocation's limits, seed and selection.
+    let mut worker = (tests && !native::uses_builtin(analysis, "xml.text"))
+        .then(|| context.clone().chain_update("keel-test-worker-v1"));
     for (i, (role, body)) in groups.enumerate() {
         let text = format!("#define {role} 1\n#include \"shared.h\"\n{body}");
         let key = format!(
             "object-{:x}",
             context.clone().chain_update(&text).finalize()
         );
+        if let Some(hash) = &mut worker {
+            hash.update(&key);
+        }
         let object = temp.0.join(format!("unit{i}.o"));
         if let Some(data) = store.read(&key) {
             fs::write(&object, data).map_err(error)?;
@@ -219,11 +226,31 @@ pub fn compile(
         link.arg(&object);
     }
     let linking = Instant::now();
-    link.args(flags).arg("-o").arg(&target);
-    run(&mut link)?;
-    publish(&target, output)?;
+    let worker_key = worker.map(|h| format!("worker-{:x}", h.finalize()));
+    let hit = worker_key
+        .as_ref()
+        .filter(|_| compiled == 0)
+        .and_then(|key| store.read(key));
+    let reused_worker = hit.is_some();
+    if let Some(binary) = hit {
+        #[cfg(unix)]
+        let permissions = {
+            use std::os::unix::fs::PermissionsExt;
+            Some(fs::Permissions::from_mode(0o700))
+        };
+        #[cfg(not(unix))]
+        let permissions = None;
+        files::atomic_write(output, &binary, permissions)?;
+    } else {
+        link.args(flags).arg("-o").arg(&target);
+        run(&mut link)?;
+        if let Some(key) = worker_key {
+            store.write(&key, &fs::read(&target).map_err(error)?)?;
+        }
+        publish(&target, output)?;
+    }
     Ok(
-        json!({"incremental":true,"reused_objects":reused,"compiled_objects":compiled,"declarations_per_object":size,"elapsed_us":start.elapsed().as_micros(),"link_and_publish_us":linking.elapsed().as_micros()}),
+        json!({"incremental":true,"reused_test_worker":reused_worker,"reused_objects":reused,"compiled_objects":compiled,"declarations_per_object":size,"elapsed_us":start.elapsed().as_micros(),"link_and_publish_us":linking.elapsed().as_micros()}),
     )
 }
 

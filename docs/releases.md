@@ -17,17 +17,28 @@ changes and migration in the PR body.
 
 ## One-time automation setup
 
-A repository administrator must configure `RELEASE_PLEASE_TOKEN`, a narrowly
+Branch protection requires every matrix check. PRs test the merge result once
+and cancel superseded checks for that PR. Push verification runs for master
+and version tags. Dependabot uses conventional prefixes for new PRs.
+
+The default token has read-only access. When a release credential is missing
+or GitHub returns 401, the workflow emits a warning and runs Release Please
+in dry-run mode against master. Review the `release-plan` artifact for the
+proposed PR title, notes and files. This mode cannot create PRs, tags or
+releases. A failed plan, an unexpected API response or a failed write fails
+the job. Dispatch with `require_write=true` to require automation access.
+
+For automatic PRs and draft releases, a repository administrator must configure `RELEASE_PLEASE_TOKEN`, a narrowly
 scoped token with repository Contents, Issues, and Pull requests write access.
 Do not commit credentials. Authentication is not changed by this setup.
 The default Actions token cannot trigger downstream PR/tag workflows; see the
 [Release Please credential documentation](https://github.com/googleapis/release-please-action#github-credentials).
-Without this secret the preparation workflow fails explicitly; manual versioned
-tags remain supported. Permit Actions to create pull requests in repository settings.
+Manual versioned tags remain supported. Keep the repository Actions approval
+setting off when using the separate write credential.
 
 ## Release flow
 
-1. Conventional squash commits on master update an automated release PR with
+1. With write access, conventional squash commits on master update an automated release PR with
    Cargo version/lockfile changes and a changelog. Review the version and notes.
 2. Merge the release PR only after all required checks pass. Release Please
    creates a version tag and draft release. The credential above lets that tag

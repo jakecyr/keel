@@ -122,6 +122,9 @@ pub fn builtin(name: &str) -> Option<Signature> {
         "list.len" => (vec![(ListInt, Read)], Int, vec![]),
         "list.get" => (vec![(ListInt, Read), (Int, Value)], OptionInt, vec![]),
         "list.at" => (vec![(ListInt, Read), (Int, Value)], Int, vec![]),
+        "list.sort" | "list.reverse" => (vec![(ListInt, Edit)], Unit, vec![]),
+        "list.lower_bound" => (vec![(ListInt, Read), (Int, Value)], Int, vec![]),
+        "list.sum" => (vec![(ListInt, Read)], Int, vec![]),
         "list.contains" => (vec![(ListInt, Read), (Int, Value)], Bool, vec![]),
         "list.push" => (vec![(ListInt, Edit), (Int, Value)], Unit, vec![]),
         "list.set" => (

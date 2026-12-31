@@ -333,6 +333,10 @@ fn collections_and_results_under_native_memory_sanitizers() {
                 let original = pass(take items)
                 items = list.clone(original)
                 change(edit items)
+                list.reverse(edit items)
+                list.sort(edit items)
+                assert list.sum(items) == 6
+                assert list.lower_bound(items, 2) == 1
                 for n in list.clone(items) { assert n > 0 }
                 var failure = result.err(text.from_int(index))
                 failure = result.err(text.clone("replacement"))
@@ -374,4 +378,35 @@ fn collections_and_results_under_native_memory_sanitizers() {
         let (state, failure) = run_worker(&binary, index, &limits, None).unwrap();
         assert_eq!(state, "TESTED", "{}: {failure:?}", test.name);
     }
+}
+
+#[test]
+fn ordered_operations_match_and_preserve_checked_semantics() {
+    let source = include_str!("../examples/ordered.keel");
+    let (p, a) = checked(source).unwrap();
+    let args = [
+        "--engine".into(),
+        "both".into(),
+        "--cases".into(),
+        "200".into(),
+    ];
+    let report = test_engine(source, &p, &a, &args).unwrap();
+    assert_eq!(report["status"], "TESTED", "{report}");
+    let source = r#"test "early overflow" { let xs = [9223372036854775807, 1, -1] assert list.sum(xs) == 0 }"#;
+    let (p, a) = checked(source).unwrap();
+    let report = test_engine(source, &p, &a, &args).unwrap();
+    assert_eq!(
+        report["tests"][0]["failure"]["kind"], "overflow",
+        "{report}"
+    );
+    assert_eq!(report["differential"]["mismatches"], json!([]));
+    rejected("fn f() { let xs = [1] list.sort(edit xs) }", "immutable");
+    rejected(
+        "fn f(xs: read List<Int>) { list.reverse(edit xs) }",
+        "immutable",
+    );
+    rejected(
+        "fn f() { var xs = [1] for x in xs { list.sort(edit xs) } }",
+        "borrow_conflict",
+    );
 }
