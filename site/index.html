@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#202d32">
-  <meta name="description" content="Explore Keel, an experimental native language for AI coding agents, with native HTTP servers, a self-evolving game, Jev-powered Pong, and built-in testing.">
-  <title>Keel — Native language for AI coding agents · Games &amp; examples</title>
+  <meta name="description" content="Keel is an experimental native language for coding agents. Find affected tests, replay failures, and check a repair in two engines. Run a Keel example in your browser.">
+  <title>Keel — A programming language for coding agents</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22128%22%20height%3D%22128%22%20viewBox%3D%220%200%20128%20128%22%20role%3D%22img%22%20aria-labelledby%3D%22title%20desc%22%3E%0A%20%20%3Ctitle%20id%3D%22title%22%3EKeel%20icon%3C%2Ftitle%3E%0A%20%20%3Cdesc%20id%3D%22desc%22%3EA%20cream%20and%20orange%20pixel%20K%20above%20a%20teal%20line%2C%20on%20a%20dark%20rounded%20square.%3C%2Fdesc%3E%0A%20%20%3Crect%20width%3D%22128%22%20height%3D%22128%22%20rx%3D%2220%22%20fill%3D%22%23202D32%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M34%2018h12v84H34z%22%20fill%3D%22%23F5EBD8%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M82%2018h12v12H82zM70%2030h12v12H70zM58%2042h12v12H58zM46%2054h12v12H46zM58%2066h12v12H58zM70%2078h12v12H70zM82%2090h12v12H82z%22%20fill%3D%22%23F28B50%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M34%20110h60v4H34z%22%20fill%3D%22%2380B5A4%22%2F%3E%0A%3C%2Fsvg%3E%0A">
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
@@ -16,7 +16,7 @@
   <a class="brand" href="#" aria-label="Keel home"><svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 128 128" aria-hidden="true">
   
   
-  <rect width="36" height="36" rx="20" fill="#202D32"/>
+  <rect width="128" height="128" rx="20" fill="#202D32"/>
   <path d="M34 18h12v84H34z" fill="#F5EBD8"/>
   <path d="M82 18h12v12H82zM70 30h12v12H70zM58 42h12v12H58zM46 54h12v12H46zM58 66h12v12H58zM70 78h12v12H70zM82 90h12v12H82z" fill="#F28B50"/>
   <path d="M34 110h60v4H34z" fill="#80B5A4"/>
@@ -26,24 +26,31 @@
 </header>
 <main id="main">
 <section class="hero wrap">
-  <div class="hero-copy"><p class="eyebrow">EXPERIMENTAL / NATIVE / OPEN SOURCE</p><h1>A small language.<br>A better-informed<br><span>agent.</span><span class="cursor" aria-hidden="true">_</span></h1>
-  <p class="lede">Give your coding agent the language guide, the right code, and a way to check its work. All from the Keel CLI.</p>
-  <div class="actions"><a class="button" href="#start">Build something with Keel</a><a class="text-link" href="#agent">Explore the agent workflow</a></div>
-  <p class="hero-note">Readable syntax. Explicit ownership. Native executables.<br><a href="#agent-efficiency">Fewer agent tokens: see the measured workflow improvement →</a></p></div>
-  <div class="terminal hero-terminal" aria-label="Keel source example"><div class="terminal-top"><span>hello-keel / src/main.keel</span><span>KEEL 0.1</span></div>
-  <pre><code><span class="muted">// Small enough to understand.</span>
-<span class="orange">pub fn</span> square(value: <span class="mint">Int</span>) -> <span class="mint">Int</span>
-    <span class="orange">requires</span> value >= -1000
-        &amp;&amp; value &lt;= 1000
-    <span class="orange">ensures</span> result >= 0
-{
-    <span class="orange">return</span> value * value
-}
-
-<span class="orange">test</span> <span class="mint">"squares a number"</span> {
-    <span class="orange">assert</span> square(12) == 144
+  <div class="hero-copy">
+    <p class="eyebrow">NATIVE / OPEN SOURCE</p>
+    <h1>A language for<br><span>coding agents.</span><span class="cursor" aria-hidden="true">_</span></h1>
+    <p class="lede">Keel finds the tests affected by an edit. Your agent can replay a failure, fix it and check the result in two independent engines.</p>
+    <div class="actions"><a class="button" href="#start">Build from source</a><a class="text-link" href="#agent">See the repair workflow ↓</a></div>
+    <p class="hero-note"><a href="#agent-efficiency">How we measured agent token use →</a></p>
+  </div>
+  <div class="terminal hero-terminal" role="group" aria-label="Try a deadline check in WebAssembly">
+    <div class="terminal-top"><a href="https://github.com/jakecyr/keel/blob/feat/agent-test-feedback/examples/counterexample.keel">counterexample.keel</a><span class="mint">KEEL → WASM</span></div>
+    <pre><code><span class="muted">// Expires at the deadline.</span>
+<span class="orange">pub fn</span> is_fresh(now: <span class="mint">Int</span>, deadline: <span class="mint">Int</span>) <span class="return-type">-&gt; <span class="mint">Bool</span> {</span>
+    <span class="orange">return</span> now <mark id="operator">&lt;=</mark> deadline
 }</code></pre>
-  <div class="terminal-bottom"><span class="mint">$ keel test --engine both</span><span class="test-label">TESTED</span></div><div class="specimen-note">Example source · contracts checked at runtime</div></div>
+    <table class="demo-cases" hidden>
+      <caption>Fresh? Deadline = 0</caption>
+      <thead><tr><th scope="col">Now</th><th scope="col">Expected</th><th scope="col">Actual</th><th scope="col">Check</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="terminal-bottom">
+      <div id="demo-result" role="status">Enable JavaScript and WebAssembly to run three cases here.</div>
+      <button type="button" id="demo-toggle" hidden>Apply fix &amp; rerun</button>
+    </div>
+    <div class="specimen-note">Runs in your browser · experimental compiler</div>
+  </div>
+  <script id="deadline-demo" type="application/json">{"before": "AGFzbQEAAAABDQJgAn5+AX5gAn5+AX8DBgUAAAAAAQcMAQhpc19mcmVzaAAECpoBBR8BAX4gACABfCECIAAgAoUgASAChYNCAFMEQAALIAILHwEBfiAAIAF9IQIgACABhSAAIAKFg0IAUwRAAAsgAgsiAQF+IAAgAX4hAiABUAR/QQAFIAIgAX8gAFILBEAACyACCyUBAX4gACABgSECIABCgICAgICAgICAf1EgAUJ/UXEEQAALIAILDwEBfyAAIAFXIQIgAg8ACw==", "after": "AGFzbQEAAAABDQJgAn5+AX5gAn5+AX8DBgUAAAAAAQcMAQhpc19mcmVzaAAECpoBBR8BAX4gACABfCECIAAgAoUgASAChYNCAFMEQAALIAILHwEBfiAAIAF9IQIgACABhSAAIAKFg0IAUwRAAAsgAgsiAQF+IAAgAX4hAiABUAR/QQAFIAIgAX8gAFILBEAACyACCyUBAX4gACABgSECIABCgICAgICAgICAf1EgAUJ/UXEEQAALIAILDwEBfyAAIAFTIQIgAg8ACw=="}</script>
 </section>
 <section class="quick-numbers wrap" aria-label="Measured highlights">
   <a href="#numbers"><strong id="highlight-check">12.03<span> ms</span></strong><span>median CLI check / local fixture</span></a>
@@ -51,23 +58,23 @@
   <a href="#agent"><strong>1<span> command</span></strong><span>language + project context</span></a>
 </section>
 <section id="agent" class="section wrap">
-  <div class="section-head"><p class="eyebrow">01 / BUILT FOR THE EDIT–CHECK LOOP</p><h2>Context is part<br>of the toolchain.</h2><p>An agent shouldn't have to guess which syntax exists. Keel ships its supported-language guides with the compiler and exposes project context as JSON.</p></div>
+  <div class="section-head"><p class="eyebrow">01 / THE AGENT WORKFLOW</p><h2>One character.<br>One failing property.</h2><p>At the exact deadline, the value has expired. Here’s how an agent can find the boundary case, replay it and repair the function without changing the test.</p></div>
   <div class="workflow"><div class="steps" role="tablist" aria-label="Agent workflow" aria-orientation="vertical">
-    <button id="step-context" role="tab" aria-selected="true" aria-controls="workflow-panel" data-step="context"><span>01</span><div><strong>Get the context</strong><p>Syntax, dependencies, callers, contracts, and the current revision.</p></div></button>
-    <button id="step-edit" role="tab" aria-selected="false" aria-controls="workflow-panel" tabindex="-1" data-step="edit"><span>02</span><div><strong>Make a focused edit</strong><p>Replace a function body against a known revision. Preserve acceptance files.</p></div></button>
-    <button id="step-check" role="tab" aria-selected="false" aria-controls="workflow-panel" tabindex="-1" data-step="check"><span>03</span><div><strong>Check the result</strong><p>Check ownership and effects, then compare native and reference tests.</p></div></button>
-  </div><div class="terminal workflow-terminal"><div class="terminal-top"><span>THE AGENT'S WORKBENCH</span><span>ILLUSTRATIVE WALKTHROUGH</span></div><div id="workflow-panel" role="tabpanel" tabindex="0" aria-labelledby="step-context"><pre><code id="workflow-code">$ keel agent context . --symbol square --json
+    <button id="step-context" role="tab" aria-selected="true" aria-controls="workflow-panel" data-step="context"><span>01</span><div><strong>Find the affected test</strong><p>Inspect the function, its callers and the property that depends on it.</p></div></button>
+    <button id="step-check" role="tab" aria-selected="false" aria-controls="workflow-panel" tabindex="-1" data-step="check"><span>02</span><div><strong>Replay the failure</strong><p>Run the same input in both engines. Follow the call back to the failed assertion.</p></div></button>
+    <button id="step-edit" role="tab" aria-selected="false" aria-controls="workflow-panel" tabindex="-1" data-step="edit"><span>03</span><div><strong>Repair and retest</strong><p>Replace the body at a known revision. Run the full suite from scratch.</p></div></button>
+  </div><div class="terminal workflow-terminal"><div class="terminal-top"><span>KEEL CLI</span><span>ABRIDGED WALKTHROUGH</span></div><div id="workflow-panel" role="tabpanel" tabindex="0" aria-labelledby="step-context"><pre><code id="workflow-code">$ keel inspect examples/counterexample.keel --symbol is_fresh --json
 
-Supported language reference
-Available commands + built-in API discovery
-Current source revision
-square: implementation + signature
-Dependencies + callers + contracts + holes</code></pre><p id="workflow-note">The CLI supplies the context. Your agent chooses how to use it. Implementation snippets can be bounded; the full response has no total token-budget guarantee.</p></div></div></div>
+is_fresh(now: Int, deadline: Int) -> Bool
+    return now &lt;= deadline
+
+Affected tests
+    expired values are never fresh</code></pre><p id="workflow-note">Keep the revision from the JSON response for the edit. The compiler also ships an offline syntax guide and built-in API lookup.</p></div></div></div>
 </section>
 <section class="features wrap" aria-label="Why write Keel">
-  <article><span class="feature-number">[ A ]</span><h3>A small syntax surface.</h3><p>Explicit function signatures. Familiar braces and loops. One supported-language reference your agent can query offline.</p><a href="https://github.com/jakecyr/keel/blob/master/LANGUAGE.md">Read the language tour</a></article>
-  <article><span class="feature-number">[ B ]</span><h3>Native from the start.</h3><p>Compile through C to a standalone executable. Your finished program needs neither a Keel installation nor Rust to run.</p><a href="https://github.com/jakecyr/keel/blob/master/docs/architecture.md">See how it compiles</a></article>
-  <article><span class="feature-number">[ C ]</span><h3>Checks in the loop.</h3><p>Explicit ownership and effects. Runtime contracts. Property tests, shrinking, and replay. JSON diagnostics for the next repair.</p><a href="https://github.com/jakecyr/keel/blob/master/docs/features.md">Explore the features</a></article>
+  <article><span class="feature-number">[ A ]</span><h3>Test a failed request.</h3><p>Queue a timeout and a successful retry. Inspect the cache file and captured output without touching real services.</p><a href="https://github.com/jakecyr/keel/blob/feat/agent-test-feedback/examples/offline.keel">Try offline fixtures →</a></article>
+  <article><span class="feature-number">[ B ]</span><h3>Explore every short path.</h3><p>Check all 63 queue histories up to five operations long. Require the queue to reach both full and drained states.</p><a href="https://github.com/jakecyr/keel/blob/feat/agent-test-feedback/examples/model.keel">Read the finite model →</a></article>
+  <article><span class="feature-number">[ C ]</span><h3>Skip unchanged work.</h3><p>Opt into incremental native builds and reuse passing tests. Each cached result names the revision that actually ran.</p><a href="https://github.com/jakecyr/keel/blob/feat/agent-test-feedback/docs/blood-comparison.md">See timings and limits →</a></article>
 </section>
 <section id="examples" class="section wrap game-examples" aria-labelledby="examples-heading">
   <div class="section-head"><p class="eyebrow">02 / EXAMPLES IN MOTION</p><h2 id="examples-heading">Agents write the code.<br>Then the game changes.</h2><p>Explore two open-source game examples: AI coding agents evolving their abilities, and Jev making decisions for competing Pong players. Both use native Keel servers with browser interfaces.</p></div>
@@ -108,6 +115,17 @@ Dependencies + callers + contracts + holes</code></pre><p id="workflow-note">The
   <p id="chart-description" class="chart-description" aria-live="polite">Fresh compiler processes with warm OS caches, after a function-body edit. C provides fewer static guarantees; Rust supports a much broader language.</p>
   <div class="measurement-notes"><p>Apple M1 · 16 GiB RAM · macOS 27.2 ARM64<br>7 samples · 2,500 tiny functions / ~10,000 source lines<br>Recorded October 3, 2026 UTC</p><p>Unused functions can be eliminated. Timings are sensitive to cache state, startup, and system load. No representative-application or general performance advantage is established.</p></div>
   <div class="source-links"><a href="https://github.com/jakecyr/keel/blob/master/benchmarks/results/README.md">Full report</a><a href="https://github.com/jakecyr/keel/blob/master/benchmarks/results/local.json">Raw measurements</a><a href="https://github.com/jakecyr/keel/blob/master/benchmarks/README.md">Methodology</a></div>
+  <article class="reuse-results" aria-labelledby="reuse-heading">
+    <p class="eyebrow">ONE FUNCTION EDIT / 200 PROPERTIES</p>
+    <h3 id="reuse-heading">What can an agent skip?</h3>
+    <div class="reuse-times">
+      <div><strong id="reuse-fresh">1,382 ms</strong>Run all 200 in both engines</div>
+      <div><strong id="reuse-warm">145 ms</strong>Rerun one and reuse 199 passes</div>
+    </div>
+    <p>Starting with an empty cache took <span id="reuse-cold">2,112 ms</span>. Once warm, Keel reused passes for independent functions. The changed property ran in both engines every time. Run the full suite fresh before accepting the change.</p>
+    <p class="spec">Apple M5 Pro · 11 edits · median wall time · local Keel only</p>
+    <a href="https://github.com/jakecyr/keel/blob/feat/agent-test-feedback/docs/blood-comparison.md#what-local-reuse-saves">See the raw data and compare incremental builds →</a>
+  </article>
   <article class="workflow-results" id="agent-efficiency" aria-labelledby="workflow-heading">
     <p class="eyebrow">NEW / MEASURED KEEL WORKFLOW IMPROVEMENT</p>
     <h3 id="workflow-heading"><strong id="workflow-reduction">50.8%</strong> fewer agent tokens.</h3>
@@ -127,15 +145,21 @@ Dependencies + callers + contracts + holes</code></pre><p id="workflow-note">The
 </div>
 </section>
 <section id="possibilities" class="section wrap">
-  <div class="section-head"><p class="eyebrow">04 / SOMETHING REAL TO TRY</p><h2>Start small.<br>Make it work.</h2><p>Keel is ready to experiment with. Explore the examples, inspect the code, and give your agent a concrete first task.</p></div>
-  <div class="example-grid"><a href="https://github.com/jakecyr/keel#2-create-your-project" class="example"><span class="eyebrow">01 / PROGRAMS</span><h3>Your first native CLI</h3><p>Start with a greeting. Build an executable. Keep runtime permissions explicit.</p><span class="example-link">Open the example</span></a><a href="https://github.com/jakecyr/keel/blob/master/examples/collections.keel" class="example"><span class="eyebrow">02 / DATA &amp; OWNERSHIP</span><h3>Lists without guesswork</h3><p>Borrow, edit, and move integer lists. Handle optional values with exhaustive matching.</p><span class="example-link">Open the example</span></a><a href="https://github.com/jakecyr/keel/tree/master/examples/web" class="example"><span class="eyebrow">03 / LOCAL HTTP</span><h3>A tiny web server</h3><p>Explore routes and independent acceptance tests in a sequential localhost demo.</p><span class="example-link">Open the example</span></a></div>
-  <details class="scope"><summary>What is supported today?</summary><div><p>Functions, checked 64-bit integers, booleans, text, specialized integer lists, Option/Result, exhaustive matching, explicit ownership, effects, runtime contracts, and native/reference tests.</p><p>Keel is experimental and not feature-complete. General records, unions, generics, imports, async, and a package manager remain future work. The web example is a small demonstration, not a production framework.</p><a href="https://github.com/jakecyr/keel/blob/master/docs/release-gaps.md">Read the release gaps</a></div></details>
+  <div class="section-head"><p class="eyebrow">04 / SOURCE EXAMPLES</p><h2>Build a program.<br>Test its limits.</h2><p>Each example includes tests you can run with the reference evaluator and the native compiler. Start with <code>keel test examples/data.keel --engine both</code>.</p></div>
+  <div class="example-grid">
+    <a href="https://github.com/jakecyr/keel/blob/feat/agent-test-feedback/examples/data.keel" class="example"><span class="eyebrow">01 / TYPED ERRORS</span><h3>Look up a user</h3><p>Model a user with a struct, write a generic helper and propagate a typed lookup error with <code>?</code>.</p><span class="example-link">Open data.keel</span></a>
+    <a href="https://github.com/jakecyr/keel/blob/feat/agent-test-feedback/examples/tasks.keel" class="example"><span class="eyebrow">02 / CONCURRENCY</span><h3>Cancel a batch</h3><p>Give a group of tasks a step budget. Replay their schedule with a seed and check the output after cancellation.</p><span class="example-link">Open tasks.keel</span></a>
+    <a href="https://github.com/jakecyr/keel/blob/feat/agent-test-feedback/examples/scans.keel" class="example"><span class="eyebrow">03 / PERFORMANCE</span><h3>Count matches</h3><p>Check a vectorized count against a loop and count UTF-8 bytes. Use <code>--profile</code> to inspect the work.</p><span class="example-link">Open scans.keel</span></a>
+  </div>
+  <details class="scope"><summary>What else can I build?</summary><div><p>Compile native CLIs and local HTTP apps, share functions in <a href="https://github.com/jakecyr/keel/tree/feat/agent-test-feedback/examples/packages">locked local packages</a>, or export <a href="https://github.com/jakecyr/keel/blob/feat/agent-test-feedback/examples/kernels.keel">pure scalar functions to WebAssembly</a>. The installed compiler includes guides and JSON diagnostics.</p><p>Keel is experimental. Generic functions have a restricted type system. Tasks yield cooperatively. Packages resolve offline from local files. The WebAssembly backend supports scalar code only.</p><a href="https://github.com/jakecyr/keel/blob/feat/agent-test-feedback/docs/release-gaps.md">Read the release gaps</a></div></details>
 </section>
 <section id="start" class="start-section"><div class="wrap section">
   <div class="section-head"><p class="eyebrow">05 / FROM ZERO TO HELLO</p><h2>Your next project<br>starts here.</h2><p>Install the compiler, create a project, and give your agent its starting context. No Keel-specific agent plugin required.</p></div>
-  <div class="setup-step"><div class="setup-heading"><span>01</span><h3>Install Keel</h3></div><div class="setup-body"><div class="install-tabs" role="tablist" aria-label="Installation method"><button id="install-macos" role="tab" aria-selected="true" aria-controls="install-panel" data-install="macos">macOS</button><button id="install-linux" role="tab" aria-selected="false" aria-controls="install-panel" tabindex="-1" data-install="linux">Linux</button><button id="install-source" role="tab" aria-selected="false" aria-controls="install-panel" tabindex="-1" data-install="source">From source</button></div><div id="install-panel" role="tabpanel" aria-labelledby="install-macos"><div class="copy-block"><pre><code id="install-code">curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/jakecyr/keel/master/scripts/install.sh | bash
-export PATH="$HOME/.local/bin:$PATH"
-keel doctor</code></pre><button class="copy" data-copy="install-code" aria-label="Copy installation commands">Copy</button></div><p id="install-note">Requires macOS 15+ and a C compiler. Run <code>xcode-select --install</code> if needed. Add the PATH line to <code>~/.zshrc</code> for new terminals.</p></div><a href="https://github.com/jakecyr/keel/blob/master/docs/installation.md">All installation options</a> · <a href="https://github.com/jakecyr/keel/blob/master/scripts/install.sh">Review the installer</a></div></div>
+  <div class="setup-step"><div class="setup-heading"><span>01</span><h3>Install Keel</h3></div><div class="setup-body"><div class="install-tabs" role="tablist" aria-label="Installation method"><button id="install-source" role="tab" aria-selected="true" aria-controls="install-panel" data-install="source">Source</button><button id="install-macos" role="tab" aria-selected="false" aria-controls="install-panel" tabindex="-1" data-install="macos">macOS</button><button id="install-linux" role="tab" aria-selected="false" aria-controls="install-panel" tabindex="-1" data-install="linux">Linux</button></div><div id="install-panel" role="tabpanel" aria-labelledby="install-source"><div class="copy-block"><pre><code id="install-code">git clone --branch feat/agent-test-feedback --single-branch https://github.com/jakecyr/keel.git
+cd keel
+cargo build --release --locked
+export PATH="$PWD/target/release:$PATH"
+keel doctor</code></pre><button class="copy" data-copy="install-code" aria-label="Copy installation commands">Copy</button></div><p id="install-note">Build the development branch with Rust, Cargo and a C compiler to try these examples. The macOS and Linux tabs install the latest release, which may predate these features.</p></div><a href="https://github.com/jakecyr/keel/blob/master/docs/installation.md">All installation options</a> · <a href="https://github.com/jakecyr/keel/blob/master/scripts/install.sh">Review the installer</a></div></div>
   <div class="setup-step"><div class="setup-heading"><span>02</span><h3>Create a project</h3></div><div class="setup-body"><div class="copy-block"><pre><code id="project-code">keel init hello-keel
 cd hello-keel
 keel test --engine both
@@ -146,7 +170,7 @@ Preserve approved acceptance tests.
 After changes, format, check, lint, and run `keel test . --engine both`.
 Report failures or incomplete results.</code></pre><button class="copy" data-copy="agent-prompt" aria-label="Copy agent prompt">Copy</button></div><p>Paste this into your coding agent, then describe your task. Keel creates <code>AGENTS.md</code> and <code>CLAUDE.md</code> for you.</p></div></div>
   <p id="copy-status" class="copy-status" role="status" aria-live="polite"></p>
-  <noscript><p>The default macOS install commands and median CLI comparison are shown above. Enable JavaScript to switch comparisons, explore workflow steps, and copy commands.</p></noscript>
+  <noscript><p>The source build commands and median CLI comparison are shown above. Enable JavaScript to switch comparisons, explore workflow steps, and copy commands.</p></noscript>
 </div></section>
 <script id="benchmark-data" type="application/json">{"languages": [{"name": "Keel", "size": 33592, "check": {"p50": 12.034042, "p95": 12.895667}, "build": {"p50": 176.660416, "p95": 276.043125}, "runtime": {"p50": 10.690625, "p95": 62.234166}}, {"name": "C", "size": 16832, "check": {"p50": 48.920917, "p95": 50.971042}, "build": {"p50": 93.472625, "p95": 99.975333}, "runtime": {"p50": 11.289583, "p95": 61.852416}}, {"name": "Rust", "size": 341560, "check": {"p50": 182.849333, "p95": 199.317125}, "build": {"p50": 298.789125, "p95": 349.654041}, "runtime": {"p50": 10.954041, "p95": 71.678708}}]}</script>
 
@@ -154,11 +178,11 @@ Report failures or incomplete results.</code></pre><button class="copy" data-cop
 <footer class="wrap footer"><a class="brand" href="#"><svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 128 128" aria-hidden="true">
   
   
-  <rect width="28" height="28" rx="20" fill="#202D32"/>
+  <rect width="128" height="128" rx="20" fill="#202D32"/>
   <path d="M34 18h12v84H34z" fill="#F5EBD8"/>
   <path d="M82 18h12v12H82zM70 30h12v12H70zM58 42h12v12H58zM46 54h12v12H46zM58 66h12v12H58zM70 78h12v12H70zM82 90h12v12H82z" fill="#F28B50"/>
   <path d="M34 110h60v4H34z" fill="#80B5A4"/>
 </svg>
-KEEL</a><p>Small language. Open experiment.</p><a href="https://github.com/jakecyr/keel">Made in the open · GitHub</a></footer>
+KEEL</a><p>An experimental language for coding agents.</p><a href="https://github.com/jakecyr/keel">Made in the open · GitHub</a></footer>
 </body>
 </html>

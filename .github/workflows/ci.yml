@@ -64,6 +64,11 @@ jobs:
           python3 -m unittest discover -s examples/jev_pong -p 'test_*.py' -v
       - name: Release build
         run: cargo build --release --locked
+      - name: Verify the site against both engines and WebAssembly
+        run: |
+          python3 scripts/site_demo.py
+          python3 scripts/build_site.py
+          node --check site/app.js
       - name: Cargo installation smoke in an isolated prefix
         shell: bash
         run: |
