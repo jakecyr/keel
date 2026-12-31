@@ -9,7 +9,7 @@ This guide is embedded in the installed compiler. It describes supported syntax,
 1. Read the project's AGENTS.md/CLAUDE.md and approved acceptance criteria.
 2. Run `keel agent context . --symbol NAME --json`; inspect the returned revision, source, dependencies, contracts, and permissions.
 3. Make a small implementation edit. Prefer `keel edit . --request edit.json --json` with the current revision. Ordinary text edits are also supported.
-4. Run `keel fmt . --check`, `keel check . --json`, `keel lint . --json`, and `keel test . --json`.
+4. For quick feedback, use `keel test . --affected-by NAME --engine reference --json` or `--since BASELINE` with a previous file/project. A selection covers only the reported tests. Run `keel fmt . --check`, `keel check . --json`, `keel lint . --json`, and `keel test . --json`.
 5. For semantic changes, use `keel test . --engine both --json` to compare native execution with the bounded reference evaluator. Review the diff and report remaining uncertainty.
 
 Never weaken acceptance assertions, specification helpers, expected outcomes, or generator domains to obtain a pass. Manifest `tests` files are protected from structural edits, including helper functions. Filesystem access is not sandboxed by that policy. Holes, permission failures, timeouts, and incomplete evidence are not successful tests.
@@ -32,7 +32,43 @@ property "nonnegative" (n in gen.int(min: -1000, max: 1000)) {
 
 Functions have explicitly typed parameters; an omitted return type means Unit. Blocks use braces. `let` is immutable; `var` allows assignment. `if`/`else`, `while`, `for value in list`, `return`, `assert`, and exhaustive `match` are supported. No shadowing. `result` is reserved for postconditions: use a name such as `output` for local variables and parameters, even in functions without contracts. Newlines are whitespace; optional semicolons can disambiguate. `//` comments are preserved by formatting and edits outside the replaced body.
 
-Supported types: `Int` (signed 64-bit), `Bool`, `Text`, `List<Int>`, `Option<Int>`, `Result<Int, Text>`, `Result<Text, Text>`, and `Unit`. Lists/options/results are specific built-in types, not arbitrary generics. There are no user-defined records/unions, imports, closures, async functions, or automatic package installation yet. Project `keel.json` explicitly composes complete files into one namespace; it is not a module system.
+Declare data types before use, including across files in manifest order.
+`struct Row { name: Text, score: Int }` creates a nominal type. Construct it
+with `Row("Ana", 42)`. `Row.score(row)` reads a scalar. `Row.name(row)` returns
+an owned copy. Use `Row.clone(row)` for a deep copy. A constructor consumes
+owned fields, so pass a local as `take name`. `enum Status { Ready, Bad(Text) }`
+has constructors `Status.Ready()` and `Status.Bad("reason")`. Match all variants,
+using `Ready => { ... }` and `Bad(reason) => { ... }`. Owned match payloads
+are borrowed. Named types use the same read, edit and take rules as lists.
+
+Generic functions infer each type parameter from arguments. Use
+`fn same<T>(a: read T, b: read T) -> Bool { return a == b }` or
+`fn identity<T>(x: take T) -> T { return x }`. Parameters of type T require
+read or take. Scalar callers pass values normally. An owned variable passed
+to a take parameter needs `take`. Type parameters support equality and
+transfer. Arithmetic and field access require concrete types.
+
+Within a result-returning function, `let n = text.parse_int(input)?` binds
+the success value or immediately returns the error through postconditions
+and cleanup. Use `?` only at the end of a let or var initializer. Both
+built-in results and enums declared as `enum Lookup { Ok(Row), Err(Text) }`
+support this form. The enclosing result must have the same error type.
+Tests must handle errors explicitly.
+
+Built-in types: `Int` (signed 64-bit), `Bool`, `Text`, `List<Int>`, `Option<Int>`, `Result<Int, Text>`, `Result<Text, Text>`, and `Unit`. Lists/options/results are specific built-in types, not arbitrary generics. Closures, async functions and automatic package installation are unavailable.
+
+A local package groups functions under a namespace. For example,
+`package scores { pub fn twice(n: Int) -> Int { return n * 2 } }`
+exports `scores.twice`. Other functions in the block are private.
+Inside the block, ordinary function calls resolve in the same package.
+
+To use a separate package file, add
+`"dependencies": {"scores": "vendor/scores.keel"}` to `keel.json`.
+Review the source before running `keel lock .` to pin it in `keel.lock`.
+Commit both files and the package source. A missing or changed pin stops
+validation. Never relock an unexpected change to make a test pass.
+There are no registry downloads or build scripts.
+
 
 Arithmetic overflow and invalid indexing trap consistently. Evaluation is left to right; `&&`/`||` short-circuit. No implicit numeric/text conversions. `text.len` counts UTF-8 bytes. Use `text.from_int`, `text.concat`, and explicit `text.clone`.
 
@@ -61,9 +97,65 @@ Read/edit argument loans last through later argument evaluation. Compute `let n 
 
 Functions are externally pure unless declaring `io.stdout`, `net.listen`, `net.connect`, `fs.read`, `fs.write`, `env.read`, `process.exec`, or `clock.read` effects. Effects propagate through calls. Runtime authority is separate: use a launcher-controlled policy with `keel run . --policy keel.policy.json` or explicit CLI permission flags. Do not broaden policy without the user's authorization.
 
+Use `with fs, env, net, stdout` to run application code against isolated services.
+Request only the fixtures you use. They can combine with `clock(0)`.
+Seed files with `test.file("config", "value")`, deny writes with
+`test.deny_write("config")`, supply variables with `test.set_env("KEY", "value")`
+and read captured output with `test.stdout()`. Queue a transport failure with
+`test.reply("GET", url, "", result.text_err("timeout"))`. Unexpected and
+unused requests fail the test. See `keel agent spec stdlib` for request matching.
+Real processes and listeners are unavailable in tests.
+
+Properties can combine generators, as in
+`property "size" (xs in gen.list(min: -2, max: 2, length: 8), flag in gen.bool()) { assert list.len(xs) <= 8 }`.
+The list length ranges from zero through the specified maximum. For a declared
+`struct Point { x: Int, y: Int }` use
+`gen.record(Point, gen.int(min: 0, max: 9), gen.int(min: 0, max: 9))`.
+Supply one generator per field in declaration order. Use `--value N` for a
+single Int property. For all other domains pass the failure's `replay.input`
+as a JSON object using `--input` with an exact `--filter`.
+
+Use `model` in place of `property` to enumerate every input in a small finite
+domain. For operation sequences check invariants after each step. Declare
+required states with `reaches("full")` after the input list and call
+`test.reach("full")` when the state occurs. Missing targets fail a completed
+search. Resource limits or a case cap below the full count give UNKNOWN.
+One replay checks only that input. A complete bounded run is TESTED.
+
+For deadline tests, `test "expiry" with clock(99) { test.advance_clock(1) assert clock.millis() == 100 }` supplies simulated time to the test and its callees. A property can add the same clause after the generator. Each case starts fresh. Only the test body can advance time. Functions still declare `clock.read`.
+
 `requires` and `ensures` are pure Boolean runtime checks; `result` denotes the return value. They are ENFORCED when executed, never PROVEN. Specifications should be independent of the implementation being tested. Invalid external input should use typed errors where available.
 
 `hole("name")` needs an expected type (return position, annotated binding, or typed argument). Inspect returns its expected type/bindings/effects. `check` returns INCOMPLETE; builds reject holes; reached holes return BLOCKED.
+
+Use `--incremental` for native object reuse and `--reuse-tests` for labeled local passes. Omit both flags for fresh acceptance. A focused `--trace` shows the final or failing reference case.
+
+Use `task.scope(input, step, width, budget, seed, edit output)` for bounded
+work that can yield or cancel. Pass two different integer lists. Declare
+`enum Step { Yield(Int), Done(Int), Cancel(Text) }` and a pure worker
+`fn step(id: Int, state: Int) -> Step`. The initial state comes from
+`input[id]`. Yield requeues the next state. Done provides the final value.
+Cancel returns its error to the caller after the current group joins.
+
+On success the call returns `result.ok(steps)` and replaces output in input
+order. On error output stays unchanged. Width is 1–4, budget is 0–100000
+worker calls, and input holds at most 4096 tasks. Seed sets the initial
+shuffle. The native executable runs concurrent workers. Both test engines
+use deterministic scheduling. A step must return to observe cancellation.
+
+Use `list.count(xs, key)` for integer matches and `text.count_byte(text, byte)`
+for UTF-8 bytes. Native builds use SIMD on supported targets. Run
+`keel test . --engine both --profile --json` for timings and evaluator counters
+or `keel run . --profile` for native calls and allocation requests on stderr.
+
+Build a WebAssembly library with
+`keel build examples/kernels.keel --target wasm -o build/kernels.wasm`.
+Top-level `pub fn` declarations become exports. Keel checks the entire
+source, then lowers reachable pure functions with concrete Int, Bool or Unit
+results and scalar parameters. Use JavaScript BigInt for Int and 0 or 1
+for Bool. No runtime imports or main function are required. Assertions,
+contracts, overflow and invalid division trap. Host calls, containers,
+generic functions and user-defined data in the export graph are unsupported.
 
 Tests return TESTED, FAILED, BLOCKED, or UNKNOWN. TESTED means recorded cases passed, not universal correctness. Reference/native parity is additional sampled evidence, not a soundness proof. Replay using the returned revision and `keel test . --filter 'exact property name' --value N --json`. Timeouts and resource limits must be reported, not hidden by retries.
 
@@ -81,7 +173,7 @@ Tests return TESTED, FAILED, BLOCKED, or UNKNOWN. TESTED means recorded cases pa
 
 Edits preserve interfaces, contracts, and acceptance files. The run mode above checks the entire candidate and conservatively runs all tests. Multiple body replacements can be supplied in an `edits` array; all targets must share one physical file for an atomic transaction. Stale revisions are rejected; retrieve fresh context and reconsider the change instead of blindly retrying.
 
-`keel serve` exposes a local JSON-lines protocol for repeated check/inspect/test/lint/format requests. It caches whole-source snapshots with an estimated budget, not declaration-level incrementality. See `keel agent spec protocol`. No installed tool reaches the internet to resolve an unknown API.
+`keel serve` exposes a local JSON-lines protocol for repeated check/inspect/test/lint/format requests. It caches snapshots and can reuse checks of unchanged declarations after body edits. See `keel agent spec protocol`. No installed tool reaches the internet to resolve an unknown API.
 
 ## Everyday built-ins
 
@@ -131,3 +223,15 @@ returns `Result<Int, Text>`; `json.set(document, pointer, replacement_json)` ret
 `Result<Text, Text>` and only replaces existing values. Use `json.quote` to encode
 string replacements. Bounds and exact semantics are in the stdlib guide; the
 runnable example is `examples/catalog_api`.
+
+### Ordered integer lists
+
+`list.sort(edit xs)` sorts ascending in place. `list.reverse(edit xs)` reverses
+in place. Both require exclusive mutable access. `list.sum(xs)` adds from left
+to right with checked overflow and returns zero for an empty list.
+`list.lower_bound(xs, key)` takes an **ascending** list and returns the first
+index with a value at least the key, or the list length. It takes logarithmic
+time and does not check ordering. Use `list.get` at the result when the key
+may be absent. Use `list.contains` on unsorted inputs.
+
+Use `keel agent spec packages` for pinned sources and workspaces.

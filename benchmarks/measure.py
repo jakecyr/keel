@@ -137,7 +137,7 @@ def service_benchmarks(keel, declarations, repeats):
                     "unique_body_edit_cache_misses": summarize(misses), "final_stats": stats["response"],
                     "cache_behavior_verified": after_hits.get("hits", 0) - before_hits.get("hits", 0) == repeats and stats["response"].get("result", {}).get("misses", 0) - after_hits.get("misses", 0) == repeats,
                     "peak_rss_bytes": peak, "returncode": process.returncode, "stderr": stderr,
-                    "incrementality": "Whole-source cache only. A changed function reparses/rechecks the source.",
+                    "incrementality": stats["response"].get("result", {}).get("incrementality", "UNKNOWN"),
                     "timing_scope": "JSON serialization/write/read round trip; first request includes startup, later requests exclude it"}
         finally:
             if process.poll() is None:

@@ -23,7 +23,7 @@
     "workspace-write",
     "--skip-git-repo-check",
     "-C",
-    "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-o0ejnuel",
+    "[temporary-workspace----------------------------------------------------------]",
     "--model",
     "gpt-6-astra",
     "-c",
@@ -33,7 +33,7 @@
   "events": [
     {
       "type": "thread.started",
-      "thread_id": "01a0ffea-37d4-7c90-963b-ed23aeb0863f"
+      "thread_id": "[session---------------------------]"
     },
     {
       "type": "turn.started"
@@ -63,7 +63,7 @@
         "id": "item_1",
         "type": "command_execution",
         "command": "/bin/zsh -lc \"cat > request.json <<'EOF'\n{\\\"base_revision\\\":\\\"ra4b3aa5ec298f95a\\\",\\\"target\\\":\\\"fn:checkout\\\",\\\"operation\\\":\\\"replace_body\\\",\\\"source\\\":\\\"{ let subtotal = line_total(price, quantity); return discount(subtotal, member) }\\\",\\\"run\\\":\\\"check\\\"}\nEOF\n./keel edit . --request request.json --json\"",
-        "aggregated_output": "{\n  \"base_revision\": \"ra4b3aa5ec298f95a\",\n  \"evidence\": null,\n  \"file\": \"/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-o0ejnuel/solution.keel\",\n  \"message\": \"Function bodies replaced atomically; interfaces, contracts, and test source preserved.\",\n  \"revision\": \"r65ac25d453e0dbd3\",\n  \"status\": \"APPLIED\",\n  \"target\": \"fn:checkout\",\n  \"targets\": [\n    \"checkout\"\n  ]\n}\n",
+        "aggregated_output": "{\n  \"base_revision\": \"ra4b3aa5ec298f95a\",\n  \"evidence\": null,\n  \"file\": \"[temporary-workspace------------------------------------------------------------------]/solution.keel\",\n  \"message\": \"Function bodies replaced atomically; interfaces, contracts, and test source preserved.\",\n  \"revision\": \"r65ac25d453e0dbd3\",\n  \"status\": \"APPLIED\",\n  \"target\": \"fn:checkout\",\n  \"targets\": [\n    \"checkout\"\n  ]\n}\n",
         "exit_code": 0,
         "status": "completed"
       }
@@ -109,7 +109,7 @@
       }
     }
   ],
-  "events_sha256": "03d686a60977834f32ec8afba697dafc1ac1cfc55045d3916cec75512dfc9ba3",
+  "events_sha256": "d7d5b73ad1625da04c788ce117d81bd98f8273fc444183a9d344def81eccbe14",
   "stderr": "",
   "error": null,
   "elapsed_seconds": 17.46625920799852,
@@ -215,5 +215,9 @@
     "token budget exceeded"
   ],
   "accepted": false,
-  "integrity_sha256": "8cf7a28e9509e8087e557b12d33e763856f787d9ba0d04976927007da88a3710"
+  "publication_redactions": {
+    "original_record_sha256": "8cf7a28e9509e8087e557b12d33e763856f787d9ba0d04976927007da88a3710",
+    "original_events_sha256": "03d686a60977834f32ec8afba697dafc1ac1cfc55045d3916cec75512dfc9ba3"
+  },
+  "integrity_sha256": "8020392f79cc5841b2d095ae0f72972d9dd7e7838a67237e0d5be39a0a2240ba"
 }

@@ -1,5 +1,7 @@
 //! Independent, bounded reference semantics. Never invokes a native backend or host effect.
-use crate::syntax::{Expr, ExprKind, Mode, Program, Stmt, StmtKind};
+#[path = "mock_host.rs"]
+mod mock_host;
+use crate::syntax::{DataOp, Expr, ExprKind, Mode, Program, Stmt, StmtKind, Type};
 use serde_json::{Value, json};
 use std::{
     cell::RefCell,
@@ -14,6 +16,7 @@ enum Val {
     Bool(bool),
     Text(String),
     List(Vec<i64>),
+    Data(usize, usize, Vec<Val>),
     Option(Option<i64>),
     Result(Result<i64, String>),
     TextResult(Result<String, String>),
@@ -48,6 +51,40 @@ impl Fault {
     }
 }
 impl Val {
+    fn summary(&self) -> Value {
+        match self {
+            Self::Int(v) => json!(v),
+            Self::Bool(v) => json!(v),
+            Self::Text(v) => json!({"redacted":true,"bytes":v.len()}),
+            Self::List(v) => json!({"length":v.len()}),
+            Self::Option(v) => json!(if v.is_some() { "Some" } else { "None" }),
+            Self::Result(Ok(_)) | Self::TextResult(Ok(_)) => json!("Ok"),
+            Self::Result(Err(_)) | Self::TextResult(Err(_)) => json!("Err"),
+            Self::Data(..) | Self::Unit => Value::Null,
+        }
+    }
+    fn from_input(domain: &crate::generate::Domain, v: &Value) -> Val {
+        use crate::generate::Domain;
+        match domain {
+            Domain::Int(..) => Val::Int(v.as_i64().unwrap()),
+            Domain::Bool => Val::Bool(v.as_bool().unwrap()),
+            Domain::List(..) => Val::List(
+                v.as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|i| i.as_i64().unwrap())
+                    .collect(),
+            ),
+            Domain::Record(id, fields) => Val::Data(
+                *id,
+                0,
+                fields
+                    .iter()
+                    .map(|(n, d)| Self::from_input(d, &v[n]))
+                    .collect(),
+            ),
+        }
+    }
     fn integer(&self) -> EResult<i64> {
         match self {
             Self::Int(v) => Ok(*v),
@@ -79,6 +116,9 @@ impl Val {
             | Self::TextResult(Ok(v))
             | Self::TextResult(Err(v)) => v.len(),
             Self::List(v) => v.len().saturating_mul(8),
+            Self::Data(_, _, members) => members.iter().fold(0usize, |n, v| {
+                n.saturating_add(size_of::<Val>()).saturating_add(v.bytes())
+            }),
             _ => 0,
         }
     }
@@ -86,15 +126,51 @@ impl Val {
 fn cell(value: Val) -> Cell {
     Rc::new(RefCell::new(value))
 }
+#[derive(Default)]
+struct Trace {
+    events: std::collections::VecDeque<Value>,
+    omitted: usize,
+}
+impl Trace {
+    fn report(self, value: Option<i64>) -> Value {
+        json!({"engine":"reference", "value":value, "events":self.events,"omitted":self.omitted,"truncated":self.omitted>0})
+    }
+}
+#[derive(Default, serde::Serialize)]
+pub struct Profile {
+    cases: u64,
+    steps: u64,
+    owned_payload_bytes: u64,
+    calls: BTreeMap<String, u64>,
+}
+pub type Counter = Rc<RefCell<Profile>>;
 struct Evaluator<'a> {
+    profile: Option<&'a Counter>,
     program: &'a Program,
     deadline: Instant,
     steps: u64,
     depth: usize,
     expression_depth: usize,
+    block_depth: usize,
     allocated: usize,
+    clock_ms: Option<i64>,
+    host: mock_host::Host,
+    trace: Option<Trace>,
+    comparison: Option<Value>,
+    result_type: Type,
+    targets: &'a [String],
+    reached: u64,
 }
 impl Evaluator<'_> {
+    fn event(&mut self, at: usize, event: &str, detail: &str) {
+        if let Some(trace) = &mut self.trace {
+            if trace.events.len() == 128 {
+                trace.events.pop_front();
+                trace.omitted += 1;
+            }
+            trace.events.push_back(json!({"event":event,"detail":detail.chars().take(80).collect::<String>(),"offset":at,"depth":self.depth}));
+        }
+    }
     fn tick(&mut self, at: usize) -> EResult<()> {
         self.steps += 1;
         if self.steps > 1_000_000 {
@@ -122,15 +198,18 @@ impl Evaluator<'_> {
             .ok_or_else(|| Fault::failed("reference_unknown_binding", at))
     }
     fn expr(&mut self, expr: &Expr, env: &mut Env) -> EResult<Val> {
+        self.evaluate(expr, env, false)
+    }
+    fn evaluate(&mut self, expr: &Expr, env: &mut Env, observe: bool) -> EResult<Val> {
         if self.expression_depth >= 128 {
             return Err(Fault::limit("reference_recursion_limit", expr.at));
         }
         self.expression_depth += 1;
-        let result = self.expr_inner(expr, env);
+        let result = self.expr_inner(expr, env, observe);
         self.expression_depth -= 1;
         result
     }
-    fn expr_inner(&mut self, expr: &Expr, env: &mut Env) -> EResult<Val> {
+    fn expr_inner(&mut self, expr: &Expr, env: &mut Env, observe: bool) -> EResult<Val> {
         self.tick(expr.at)?;
         let at = expr.at;
         let result = match &expr.kind {
@@ -176,7 +255,7 @@ impl Evaluator<'_> {
                     return Ok(Val::Bool(true));
                 }
                 let right = self.expr(right, env)?;
-                match op.as_str() {
+                let result = match op.as_str() {
                     "==" => Val::Bool(left == right),
                     "!=" => Val::Bool(left != right),
                     "&&" | "||" => Val::Bool(right.boolean()?),
@@ -199,7 +278,13 @@ impl Evaluator<'_> {
                         Val::Int(value.ok_or_else(|| Fault::failed("overflow", at))?)
                     }
                     _ => return Err(Fault::failed("reference_operator", at)),
+                };
+                if observe && result == Val::Bool(false) && op != "&&" && op != "||" {
+                    self.comparison = Some(
+                        json!({"operator":op,"actual":left.summary(),"expected":right.summary()}),
+                    );
                 }
+                result
             }
             ExprKind::Call(name, args) => return self.call(name, args, env, at),
         };
@@ -207,7 +292,15 @@ impl Evaluator<'_> {
     }
     fn block(&mut self, body: &[Stmt], env: &mut Env) -> EResult<Option<Val>> {
         let outer: BTreeSet<_> = env.keys().cloned().collect();
+        if self.block_depth >= 128 {
+            return Err(Fault::limit(
+                "reference_recursion_limit",
+                body.first().map_or(0, |s| s.at),
+            ));
+        }
+        self.block_depth += 1;
         let result = self.statements(body, env);
+        self.block_depth -= 1;
         env.retain(|name, _| outer.contains(name));
         result
     }
@@ -215,8 +308,34 @@ impl Evaluator<'_> {
         for stmt in body {
             self.tick(stmt.at)?;
             let returned = match &stmt.kind {
-                StmtKind::Bind { name, value, .. } => {
-                    let value = self.expr(value, env)?;
+                StmtKind::Bind {
+                    name,
+                    value,
+                    propagate,
+                    ..
+                } => {
+                    let mut value = self.expr(value, env)?;
+                    if *propagate {
+                        let (ok, payload) = match value {
+                            Val::Data(_, tag, mut members) => (tag == 0, members.pop().unwrap()),
+                            Val::Result(Ok(n)) => (true, Val::Int(n)),
+                            Val::TextResult(Ok(s)) => (true, Val::Text(s)),
+                            Val::Result(Err(s)) | Val::TextResult(Err(s)) => (false, Val::Text(s)),
+                            _ => unreachable!(),
+                        };
+                        if !ok {
+                            self.event(stmt.at, "propagate", "Err");
+                            return Ok(Some(match (self.result_type, payload) {
+                                (Type::Named(id), error) => Val::Data(id, 1, vec![error]),
+                                (Type::ResultIntText, Val::Text(error)) => Val::Result(Err(error)),
+                                (Type::ResultTextText, Val::Text(error)) => {
+                                    Val::TextResult(Err(error))
+                                }
+                                _ => unreachable!(),
+                            }));
+                        }
+                        value = payload;
+                    }
                     env.insert(name.clone(), cell(value));
                     None
                 }
@@ -232,7 +351,9 @@ impl Evaluator<'_> {
                     }));
                 }
                 StmtKind::Assert(value) => {
-                    if !self.expr(value, env)?.boolean()? {
+                    let passed = self.evaluate(value, env, true)?.boolean()?;
+                    self.event(value.at, "assert", if passed { "pass" } else { "fail" });
+                    if !passed {
                         return Err(Fault::failed("assertion_failure", value.at));
                     }
                     None
@@ -243,11 +364,13 @@ impl Evaluator<'_> {
                 }
                 StmtKind::If(condition, yes, no) => {
                     let condition = self.expr(condition, env)?.boolean()?;
+                    self.event(stmt.at, "if", if condition { "then" } else { "else" });
                     self.block(if condition { yes } else { no }, env)?
                 }
                 StmtKind::While(condition, body) => {
                     let mut returned = None;
                     while self.expr(condition, env)?.boolean()? {
+                        self.event(stmt.at, "loop", "iteration");
                         returned = self.block(body, env)?;
                         if returned.is_some() {
                             break;
@@ -260,6 +383,7 @@ impl Evaluator<'_> {
                     let mut returned = None;
                     for value in values.list()? {
                         env.insert(name.clone(), cell(Val::Int(*value)));
+                        self.event(stmt.at, "loop", "iteration");
                         returned = self.block(body, env)?;
                         env.remove(name);
                         if returned.is_some() {
@@ -271,6 +395,10 @@ impl Evaluator<'_> {
                 StmtKind::Match(value, arms) => {
                     let value = self.expr(value, env)?;
                     let (variant, payload) = match value {
+                        Val::Data(id, tag, mut members) => (
+                            self.program.types[id].members[tag].0.as_str(),
+                            members.pop().unwrap_or(Val::Unit),
+                        ),
                         Val::Option(Some(v)) => ("Some", Val::Int(v)),
                         Val::Option(None) => ("None", Val::Unit),
                         Val::TextResult(Ok(v)) => ("Ok", Val::Text(v)),
@@ -279,6 +407,7 @@ impl Evaluator<'_> {
                         Val::Result(Err(v)) => ("Err", Val::Text(v)),
                         _ => return Err(Fault::failed("reference_type_error", stmt.at)),
                     };
+                    self.event(stmt.at, "match", variant);
                     let arm = arms
                         .iter()
                         .find(|a| a.variant == variant)
@@ -369,12 +498,170 @@ impl Evaluator<'_> {
         Ok(Some(value))
     }
     fn call(&mut self, name: &str, args: &[Expr], env: &mut Env, at: usize) -> EResult<Val> {
+        self.event(at, "call", name);
+        if let Some(profile) = self.profile {
+            *profile
+                .borrow_mut()
+                .calls
+                .entry(name.to_string())
+                .or_default() += 1;
+        }
+        if let Some(function) = self.program.functions.iter().find(|f| f.name == name) {
+            if self.depth >= 64 {
+                return Err(Fault::limit("reference_recursion_limit", at));
+            }
+            let mut locals = Env::new();
+            for (arg, param) in args.iter().zip(&function.params) {
+                let binding = if matches!(param.mode, Mode::Read | Mode::Edit)
+                    && let ExprKind::Var(name) | ExprKind::Edit(name) = &arg.kind
+                {
+                    Self::binding(env, name, arg.at)?
+                } else {
+                    cell(self.expr(arg, env)?)
+                };
+                locals.insert(param.name.clone(), binding);
+            }
+            let outer = std::mem::replace(&mut self.result_type, function.result);
+            self.depth += 1;
+            let result = (|| {
+                for condition in &function.requires {
+                    if !self.evaluate(condition, &mut locals, true)?.boolean()? {
+                        return Err(Fault::failed("precondition_failure", condition.at));
+                    }
+                }
+                let value = self
+                    .block(&function.body, &mut locals)?
+                    .unwrap_or(Val::Unit);
+                locals.insert("result".into(), cell(self.snapshot(&value)?));
+                for condition in &function.ensures {
+                    if !self.evaluate(condition, &mut locals, true)?.boolean()? {
+                        return Err(Fault::failed("postcondition_failure", condition.at));
+                    }
+                }
+                Ok(value)
+            })();
+            self.result_type = outer;
+            self.depth -= 1;
+            self.event(at, if result.is_ok() { "return" } else { "unwind" }, name);
+            return result;
+        }
+        self.builtin_call(name, args, env, at)
+    }
+    fn scope(&mut self, args: &[Expr], env: &mut Env, at: usize) -> EResult<Val> {
+        let Val::List(mut states) = self.expr(&args[0], env)? else {
+            unreachable!()
+        };
+        let ExprKind::Var(worker) = &args[1].kind else {
+            unreachable!()
+        };
+        let width = self.expr(&args[2], env)?.integer()?;
+        let fuel = self.expr(&args[3], env)?.integer()?;
+        let mut seed = self.expr(&args[4], env)?.integer()? as u64;
+        if seed == 0 {
+            seed = 1;
+        }
+        let ExprKind::Edit(out) = &args[5].kind else {
+            unreachable!()
+        };
+        if !(1..=4).contains(&width) || !(0..=100000).contains(&fuel) || states.len() > 4096 {
+            return Ok(Val::Result(Err("invalid task limits".into())));
+        }
+        let mut queue = (0..states.len()).collect::<std::collections::VecDeque<_>>();
+        for i in (2..=states.len()).rev() {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            queue.swap(i - 1, (seed % i as u64) as usize);
+        }
+        let mut steps = 0;
+        while !queue.is_empty() {
+            if steps == fuel {
+                self.event(at, "scope", "budget exhausted");
+                return Ok(Val::Result(Err("task step budget exhausted".into())));
+            }
+            let count = queue.len().min(width.min(fuel - steps) as usize);
+            let mut cancel = None;
+            for _ in 0..count {
+                let id = queue.pop_front().unwrap();
+                let params = [id as i64, states[id]].map(|n| Expr {
+                    kind: ExprKind::Int(n),
+                    at,
+                });
+                let Val::Data(_, tag, mut values) = self.call(worker, &params, env, at)? else {
+                    unreachable!()
+                };
+                if self.trace.is_some() {
+                    self.event(
+                        at,
+                        "task",
+                        &format!("{id} {}", ["Yield", "Done", "Cancel"][tag]),
+                    );
+                }
+                let value = values.pop().unwrap();
+                match tag {
+                    0 => {
+                        states[id] = value.integer()?;
+                        queue.push_back(id);
+                    }
+                    1 => states[id] = value.integer()?,
+                    _ => {
+                        if cancel.is_none() {
+                            cancel = Some(value.text()?.to_owned());
+                        }
+                    }
+                }
+            }
+            steps += count as i64;
+            if let Some(error) = cancel {
+                return Ok(Val::Result(Err(error)));
+            }
+        }
+        *Self::binding(env, out, at)?.borrow_mut() = Val::List(states);
+        Ok(Val::Result(Ok(steps)))
+    }
+    fn builtin_call(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        env: &mut Env,
+        at: usize,
+    ) -> EResult<Val> {
+        if name == "test.reach" {
+            let ExprKind::Text(label) = &args[0].kind else {
+                unreachable!()
+            };
+            let bit = self.targets.iter().position(|s| s == label).unwrap();
+            self.reached |= 1 << bit;
+            return Ok(Val::Unit);
+        }
         if name == "hole" {
             return Err(Fault {
                 kind: "hole_reached",
                 at,
                 state: "BLOCKED",
             });
+        }
+        if let Some(op) = self.program.data_op(name) {
+            return match op {
+                DataOp::Construct(id, tag, _) => {
+                    self.account(args.len() * size_of::<Val>())?;
+                    let members = args
+                        .iter()
+                        .map(|arg| self.expr(arg, env))
+                        .collect::<EResult<Vec<_>>>()?;
+                    Ok(Val::Data(id, tag, members))
+                }
+                DataOp::Field(_, index, _) => {
+                    let Val::Data(_, _, mut members) = self.expr(&args[0], env)? else {
+                        unreachable!()
+                    };
+                    Ok(members.swap_remove(index))
+                }
+                DataOp::Clone(_) => self.expr(&args[0], env),
+            };
+        }
+        if name == "task.scope" {
+            return self.scope(args, env, at);
         }
         if name == "parallel.map" {
             let input = self.expr(&args[0], env)?;
@@ -395,19 +682,41 @@ impl Evaluator<'_> {
             self.account(output.len().saturating_mul(8))?;
             return Ok(Val::List(output));
         }
+        if let Some(now) = self.clock_ms {
+            if name == "clock.millis" {
+                return Ok(Val::Int(now));
+            }
+            if name == "test.advance_clock" {
+                let delta = self.expr(&args[0], env)?.integer()?;
+                if delta < 0 {
+                    return Err(Fault::failed("negative_clock_advance", at));
+                }
+                self.clock_ms = Some(
+                    now.checked_add(delta)
+                        .ok_or_else(|| Fault::failed("overflow", at))?,
+                );
+                return Ok(Val::Unit);
+            }
+        }
         if let Some(signature) = crate::check::builtin(name)
             && let Some(effect) = signature.effects.first()
-            && effect != "io.stdout"
         {
-            for arg in args {
-                self.expr(arg, env)?;
+            let values = args
+                .iter()
+                .map(|arg| self.expr(arg, env))
+                .collect::<EResult<Vec<_>>>()?;
+            if self.host.handles(effect) {
+                let value = self.host.call(name, &values, at)?;
+                self.account(value.bytes())?;
+                return Ok(value);
             }
             return Err(Fault {
                 kind: match effect.as_str() {
+                    "io.stdout" => "permission_denied_stdout",
                     "fs.read" => "permission_denied_fs",
                     "fs.write" => "permission_denied_write",
                     "process.exec" => "permission_denied_exec",
-                    "clock.read" => "permission_denied_clock",
+                    "clock.read" | "test.clock" => "permission_denied_clock",
                     "env.read" => "permission_denied_env",
                     _ => "permission_denied_connect",
                 },
@@ -427,61 +736,33 @@ impl Evaluator<'_> {
                 state: "BLOCKED",
             });
         }
-        if name == "http.serve" || name == "io.println" {
-            if name == "io.println" {
-                for arg in args {
-                    self.expr(arg, env)?;
-                }
-            } else if let Some(port) = args.first()
+        if name == "http.serve" {
+            if let Some(port) = args.first()
                 && !(1..=65535).contains(&self.expr(port, env)?.integer()?)
             {
                 return Err(Fault::failed("invalid_port", 0));
             }
             return Err(Fault {
-                kind: if name == "http.serve" {
-                    "permission_denied_net"
-                } else {
-                    "permission_denied_stdout"
-                },
+                kind: "permission_denied_net",
                 at: 0,
                 state: "BLOCKED",
             });
         }
-        if let Some(function) = self.program.functions.iter().find(|f| f.name == name) {
-            if self.depth >= 64 {
-                return Err(Fault::limit("reference_recursion_limit", at));
+        if matches!(name, "list.sort" | "list.reverse") {
+            let ExprKind::Edit(binding) = &args[0].kind else {
+                return Err(Fault::failed("reference_edit_required", at));
+            };
+            let target = Self::binding(env, binding, at)?;
+            let mut target = target.borrow_mut();
+            let Val::List(values) = &mut *target else {
+                return Err(Fault::failed("reference_type_error", at));
+            };
+            if name == "list.sort" {
+                values.sort_unstable();
+            } else {
+                values.reverse();
             }
-            let mut locals = Env::new();
-            for (arg, param) in args.iter().zip(&function.params) {
-                let binding = if matches!(param.mode, Mode::Read | Mode::Edit)
-                    && let ExprKind::Var(name) | ExprKind::Edit(name) = &arg.kind
-                {
-                    Self::binding(env, name, arg.at)?
-                } else {
-                    cell(self.expr(arg, env)?)
-                };
-                locals.insert(param.name.clone(), binding);
-            }
-            self.depth += 1;
-            let result = (|| {
-                for condition in &function.requires {
-                    if !self.expr(condition, &mut locals)?.boolean()? {
-                        return Err(Fault::failed("precondition_failure", condition.at));
-                    }
-                }
-                let value = self
-                    .block(&function.body, &mut locals)?
-                    .unwrap_or(Val::Unit);
-                locals.insert("result".into(), cell(self.snapshot(&value)?));
-                for condition in &function.ensures {
-                    if !self.expr(condition, &mut locals)?.boolean()? {
-                        return Err(Fault::failed("postcondition_failure", condition.at));
-                    }
-                }
-                Ok(value)
-            })();
-            self.depth -= 1;
-            return result;
+            return Ok(Val::Unit);
         }
         if name == "list.push" || name == "list.set" {
             let Some(Expr {
@@ -529,11 +810,41 @@ impl Evaluator<'_> {
                 self.account(a.len().saturating_add(b.len()))?;
                 Val::Text(format!("{a}{b}"))
             }
+            "text.count_byte" => {
+                let needle = u8::try_from(values[1].integer()?)
+                    .map_err(|_| Fault::failed("byte_range", at))?;
+                Val::Int(values[0].text()?.bytes().filter(|b| *b == needle).count() as i64)
+            }
+            "list.count" => {
+                let needle = values[1].integer()?;
+                Val::Int(values[0].list()?.iter().filter(|n| **n == needle).count() as i64)
+            }
             "text.len" => Val::Int(values[0].text()?.len() as i64),
             "text.from_int" => Val::Text(values[0].integer()?.to_string()),
             "text.parse_int" => Val::Result(parse_integer(values[0].text()?)),
             "list.new" => Val::List(Vec::new()),
             "list.len" => Val::Int(values[0].list()?.len() as i64),
+            "list.sum" => Val::Int(
+                values[0]
+                    .list()?
+                    .iter()
+                    .try_fold(0_i64, |a, b| a.checked_add(*b))
+                    .ok_or_else(|| Fault::failed("overflow", at))?,
+            ),
+            "list.lower_bound" => {
+                let xs = values[0].list()?;
+                let key = values[1].integer()?;
+                let (mut lo, mut hi) = (0, xs.len());
+                while lo < hi {
+                    let mid = lo + (hi - lo) / 2;
+                    if xs[mid] < key {
+                        lo = mid + 1;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                Val::Int(lo as i64)
+            }
             "list.contains" => Val::Bool(values[0].list()?.contains(&values[1].integer()?)),
             "list.at" | "list.get" => {
                 let index = values[1].integer()?;
@@ -635,22 +946,43 @@ fn parse_integer(text: &str) -> Result<i64, String> {
 }
 
 /// Execute one already type-checked test without native compilation.
+#[cfg(test)]
 pub fn run_case(
     program: &Program,
     index: usize,
     value: Option<i64>,
     timeout_ms: u64,
 ) -> Result<(), Value> {
+    execute_case(program, index, value, timeout_ms, false, None, None).map(|_| ())
+}
+pub(super) fn execute_case(
+    program: &Program,
+    index: usize,
+    value: Option<i64>,
+    timeout_ms: u64,
+    trace: bool,
+    input: Option<(&Value, &mut u64)>,
+    profile: Option<&Counter>,
+) -> Result<Option<Value>, Value> {
     let Some(test) = program.tests.get(index) else {
         return Err(json!({"kind":"reference_test_index","status":"FAILED","offset":0}));
     };
     let mut evaluator = Evaluator {
+        profile,
         program,
         deadline: Instant::now() + Duration::from_millis(timeout_ms),
         steps: 0,
         depth: 0,
         expression_depth: 0,
+        block_depth: 0,
         allocated: 0,
+        clock_ms: test.clock_start_ms,
+        host: mock_host::Host::new(&test.fixtures),
+        trace: trace.then(Trace::default),
+        comparison: None,
+        result_type: Type::Unit,
+        targets: &test.targets,
+        reached: 0,
     };
     let mut env = Env::new();
     if let Some((name, min, max)) = &test.generator {
@@ -661,13 +993,40 @@ pub fn run_case(
         };
         env.insert(name.clone(), cell(Val::Int(value)));
     }
-    evaluator
+    if let Some((v, _)) = &input {
+        for (n, d) in &test.inputs {
+            env.insert(n.clone(), cell(Val::from_input(d, &v[n])));
+        }
+    }
+    let outcome = evaluator
         .block(&test.body, &mut env)
-        .map(|_| ())
-        .map_err(|e| e.json(value))
+        .and_then(|_| evaluator.host.finish());
+    if let Some(counters) = profile {
+        let mut data = counters.borrow_mut();
+        data.cases += 1;
+        data.steps += evaluator.steps;
+        data.owned_payload_bytes += evaluator.allocated as u64;
+    }
+    if let Some((_, reached)) = input {
+        *reached |= evaluator.reached;
+    }
+    match outcome {
+        Ok(()) => Ok(evaluator.trace.map(|t| t.report(value))),
+        Err(e) => {
+            evaluator.event(e.at, "fault", e.kind);
+            let mut error = e.json(value);
+            if let Some(comparison) = evaluator.comparison {
+                error["comparison"] = comparison;
+            }
+            if let Some(t) = evaluator.trace {
+                error["trace"] = t.report(value);
+            }
+            Err(error)
+        }
+    }
 }
 
-fn generated(seed: &mut u64, index: usize, min: i64, max: i64) -> i64 {
+pub(super) fn generated(seed: &mut u64, index: usize, min: i64, max: i64) -> i64 {
     if index == 0 {
         return min;
     }
@@ -692,21 +1051,9 @@ pub fn run_tests(
     program: &Program,
     options: &crate::TestOptions,
 ) -> Result<Value, String> {
-    let selected: Vec<_> = program
-        .tests
-        .iter()
-        .enumerate()
-        .filter(|(_, test)| {
-            options.filter.as_ref().is_none_or(|filter| {
-                if program.tests.iter().any(|t| &t.name == filter) {
-                    &test.name == filter
-                } else {
-                    test.name.contains(filter)
-                }
-            })
-        })
-        .collect();
-    if options.replay.is_some() && (selected.len() != 1 || selected[0].1.generator.is_none()) {
+    if options.replay.is_some()
+        && (program.tests.len() != 1 || program.tests[0].generator.is_none())
+    {
         return Err(
             "--value replay must select exactly one property; use --filter with its full name"
                 .into(),
@@ -714,7 +1061,13 @@ pub fn run_tests(
     }
     let deadline = Instant::now() + Duration::from_millis(options.budget_ms);
     let mut tests = Vec::new();
-    for (index, test) in selected {
+    for (index, test) in program.tests.iter().enumerate() {
+        if !test.inputs.is_empty() {
+            tests.push(crate::generate::run(
+                source, program, index, options, deadline, None,
+            )?);
+            continue;
+        }
         if let (Some(value), Some((_, min, max))) = (options.replay, &test.generator)
             && (value < *min || value > *max)
         {
@@ -732,6 +1085,7 @@ pub fn run_tests(
             deadline.min(Instant::now() + Duration::from_millis(options.timeout_ms));
         let mut seed = options.seed.max(1);
         let mut failure = None;
+        let mut trace = None;
         for case in 0..cases {
             if Instant::now() >= worker_deadline {
                 failure = Some(
@@ -748,9 +1102,20 @@ pub fn run_tests(
                 .saturating_duration_since(Instant::now())
                 .as_millis()
                 .max(1) as u64;
-            if let Err(error) = run_case(program, index, value, timeout) {
-                failure = Some(error);
-                break;
+            match execute_case(
+                program,
+                index,
+                value,
+                timeout,
+                options.trace,
+                None,
+                options.profile.as_ref(),
+            ) {
+                Ok(events) => trace = events,
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
             }
         }
         let mut attempts = 0;
@@ -796,8 +1161,15 @@ pub fn run_tests(
                             .as_millis()
                             .max(1) as u64,
                     );
-                    if let Err(error) = run_case(program, index, Some(candidate), timeout)
-                        && error["status"] == "FAILED"
+                    if let Err(error) = execute_case(
+                        program,
+                        index,
+                        Some(candidate),
+                        timeout,
+                        options.trace,
+                        None,
+                        options.profile.as_ref(),
+                    ) && error["status"] == "FAILED"
                         && error["kind"] == kind
                         && error["offset"] == offset
                     {
@@ -817,6 +1189,12 @@ pub fn run_tests(
             .as_ref()
             .map_or("TESTED", |f| f["status"].as_str().unwrap_or("FAILED"));
         let mut result = json!({"name":test.name,"status":status,"cases":cases,"seed":options.seed,"case_count_is_budget":status!="TESTED"});
+        if !test.fixtures.is_empty() {
+            result["fixtures"] = json!(test.fixtures);
+        }
+        if let Some(start) = test.clock_start_ms {
+            result["clock_start_ms"] = json!(start);
+        }
         if let Some(mut failure) = failure {
             let at = failure["offset"].as_u64().unwrap_or(0) as usize;
             let location = crate::syntax::Diagnostic::new(source, at, "", "");
@@ -827,7 +1205,12 @@ pub fn run_tests(
             if failure["has_value"] == true {
                 failure["replay"] = json!({"test":test.name,"value":failure["value"],"revision":crate::revision(source)});
             }
+            if let Some(events) = failure.as_object_mut().and_then(|f| f.remove("trace")) {
+                result["trace"] = events;
+            }
             result["failure"] = failure;
+        } else if let Some(events) = trace {
+            result["trace"] = events;
         }
         tests.push(result);
     }
@@ -855,8 +1238,12 @@ mod tests {
             cases: 100,
             seed: 42,
             timeout_ms: 2000,
-            filter: None,
             replay: None,
+            trace: false,
+            incremental: false,
+            profile: None,
+            input: None,
+            explicit_cases: false,
             shrink: true,
             memory_mib: 256,
             budget_ms: 30000,

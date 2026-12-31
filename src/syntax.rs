@@ -31,18 +31,26 @@ pub enum Type {
     OptionInt,
     ResultIntText,
     ResultTextText,
+    Named(usize),
+    Generic(usize),
     Unit,
 }
 impl Type {
     pub fn owned(self) -> bool {
         matches!(
             self,
-            Self::Text | Self::ListInt | Self::ResultIntText | Self::ResultTextText
+            Self::Named(_)
+                | Self::Generic(_)
+                | Self::Text
+                | Self::ListInt
+                | Self::ResultIntText
+                | Self::ResultTextText
         )
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum Mode {
+    Worker,
     Value,
     Read,
     Take,
@@ -80,6 +88,7 @@ pub struct Stmt {
 #[derive(Clone, Debug)]
 pub enum StmtKind {
     Bind {
+        propagate: bool,
         mutable: bool,
         name: String,
         annotation: Option<Type>,
@@ -102,6 +111,7 @@ pub struct MatchArm {
 }
 #[derive(Clone, Debug)]
 pub struct Function {
+    pub generics: Vec<String>,
     pub name: String,
     pub public: bool,
     pub params: Vec<Param>,
@@ -114,15 +124,103 @@ pub struct Function {
     pub body_start: usize,
     pub end: usize,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Fixture {
+    Fs,
+    Env,
+    Net,
+    Stdout,
+}
+impl Fixture {
+    pub fn effects(self) -> &'static [&'static str] {
+        match self {
+            Self::Fs => &["fs.read", "fs.write", "test.fs"],
+            Self::Env => &["env.read", "test.env"],
+            Self::Net => &["net.connect", "test.net"],
+            Self::Stdout => &["io.stdout", "test.stdout"],
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Test {
+    pub fixtures: Vec<Fixture>,
     pub name: String,
     pub generator: Option<(String, i64, i64)>,
+    pub inputs: crate::generate::Inputs,
+    pub paths: Option<usize>,
+    pub targets: Vec<String>,
+    pub clock_start_ms: Option<i64>,
     pub body: Vec<Stmt>,
     pub at: usize,
+    pub end: usize,
 }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DataType {
+    pub name: String,
+    pub public: bool,
+    pub tagged: bool,
+    pub members: Vec<(String, Type)>,
+    depth: usize,
+}
+pub enum DataOp {
+    Construct(usize, usize, Vec<Type>),
+    Field(usize, usize, Type),
+    Clone(usize),
+}
+impl Program {
+    pub fn data_op(&self, name: &str) -> Option<DataOp> {
+        if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
+            return None;
+        }
+        let (base, op) = name.split_once('.').unwrap_or((name, ""));
+        let id = self.types.iter().position(|d| d.name == base)?;
+        let data = &self.types[id];
+        if op == "clone" {
+            return Some(DataOp::Clone(id));
+        }
+        if op.is_empty() && !data.tagged {
+            return Some(DataOp::Construct(
+                id,
+                0,
+                data.members.iter().map(|m| m.1).collect(),
+            ));
+        }
+        let index = data.members.iter().position(|m| m.0 == op)?;
+        let ty = data.members[index].1;
+        Some(if data.tagged {
+            DataOp::Construct(id, index, if ty == Type::Unit { vec![] } else { vec![ty] })
+        } else {
+            DataOp::Field(id, index, ty)
+        })
+    }
+    pub fn result_parts(&self, ty: Type) -> Option<(Type, Type)> {
+        match ty {
+            Type::ResultIntText => Some((Type::Int, Type::Text)),
+            Type::ResultTextText => Some((Type::Text, Type::Text)),
+            Type::Named(i) => {
+                let data = &self.types[i];
+                if data.tagged
+                    && let [(ok, a), (err, b)] = &data.members[..]
+                    && ok == "Ok"
+                    && err == "Err"
+                    && *a != Type::Unit
+                    && *b != Type::Unit
+                {
+                    Some((*a, *b))
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Program {
+    pub types: Vec<DataType>,
     pub functions: Vec<Function>,
     pub tests: Vec<Test>,
 }
@@ -226,7 +324,7 @@ fn lex(source: &str) -> DResult<Vec<Token>> {
             if let Some(p) = pair {
                 i += 2;
                 TokenKind::Symbol(p.into())
-            } else if b"{}[]():,;.+-*/%<>=!".contains(&bytes[i]) {
+            } else if b"{}[]():,;.+-*/%<>=!?".contains(&bytes[i]) {
                 i += 1;
                 TokenKind::Symbol(source[start..i].into())
             } else {
@@ -248,6 +346,9 @@ fn lex(source: &str) -> DResult<Vec<Token>> {
 }
 
 pub fn parse(source: &str) -> DResult<Program> {
+    parse_with_types(source, Vec::new())
+}
+pub fn parse_with_types(source: &str, types: Vec<DataType>) -> DResult<Program> {
     if source.len() > 4 * 1024 * 1024 {
         return Err(Diagnostic::new(
             source,
@@ -259,12 +360,18 @@ pub fn parse(source: &str) -> DResult<Program> {
     Parser {
         source,
         tokens: lex(source)?,
+        types,
+        generics: Vec::new(),
+        package: None,
         pos: 0,
         depth: 0,
     }
     .program()
 }
 struct Parser<'a> {
+    package: Option<String>,
+    types: Vec<DataType>,
+    generics: Vec<String>,
     source: &'a str,
     tokens: Vec<Token>,
     pos: usize,
@@ -343,11 +450,23 @@ impl Parser<'_> {
                 self.expect(",")?;
                 self.expect("Text")?;
                 self.expect(">")?;
-                Ok(if payload == "Int" { Type::ResultIntText } else { Type::ResultTextText })
+                Ok(if payload == "Int" {
+                    Type::ResultIntText
+                } else {
+                    Type::ResultTextText
+                })
             }
-            _ => self.error(
-                "supported types: Int, Bool, Text, Unit, List<Int>, Option<Int>, Result<Int, Text>, Result<Text, Text>",
-            ),
+            name => {
+                if let Some(i) = self.generics.iter().position(|x| x == name) {
+                    return Ok(Type::Generic(i));
+                }
+                if let Some(i) = self.types.iter().position(|ty| ty.name == name) {
+                    return Ok(Type::Named(i));
+                }
+                self.error(format!(
+                    "unknown type '{name}'. Declare structs and enums before use"
+                ))
+            }
         }
     }
     fn path(&mut self) -> DResult<String> {
@@ -375,14 +494,222 @@ impl Parser<'_> {
             self.error("expected integer bound")
         }
     }
+    fn domain(&mut self) -> DResult<crate::generate::Domain> {
+        use crate::generate::Domain;
+        self.enter()?;
+        let generator = self.path()?;
+        self.expect("(")?;
+        let domain = match generator.as_str() {
+            "gen.int" | "gen.list" => {
+                self.expect("min")?;
+                self.expect(":")?;
+                let min = self.integer()?;
+                self.expect(",")?;
+                self.expect("max")?;
+                self.expect(":")?;
+                let max = self.integer()?;
+                if min > max {
+                    return self.error("generator minimum exceeds maximum");
+                }
+                if generator == "gen.int" {
+                    Domain::Int(min, max)
+                } else {
+                    self.expect(",")?;
+                    self.expect("length")?;
+                    self.expect(":")?;
+                    let length = self.integer()?;
+                    if !(0..=256).contains(&length) {
+                        return self.error("list generator length must be 0..256");
+                    }
+                    Domain::List(min, max, length as usize)
+                }
+            }
+            "gen.bool" => Domain::Bool,
+            "gen.record" => {
+                let Type::Named(id) = self.ty()? else {
+                    return self.error("gen.record needs a struct type");
+                };
+                if self.types[id].tagged {
+                    return self.error("gen.record needs a struct type");
+                }
+                let mut fields = Vec::new();
+                for (field, ty) in self.types[id].members.clone() {
+                    self.expect(",")?;
+                    if field.len() > 128 {
+                        return self.error("generated field names must fit in 128 bytes");
+                    }
+                    let domain = self.domain()?;
+                    if domain.ty() != ty {
+                        return self.error(format!("wrong generator for field {field}"));
+                    }
+                    fields.push((field, domain));
+                }
+                Domain::Record(id, fields)
+            }
+            _ => return self.error("expected gen.int, gen.bool, gen.list or gen.record"),
+        };
+        self.expect(")")?;
+        self.depth -= 1;
+        Ok(domain)
+    }
+    fn type_name(&mut self) -> DResult<String> {
+        let name = self.ident()?;
+        if !name.starts_with(|c: char| c.is_ascii_uppercase())
+            || matches!(
+                name.as_str(),
+                "Int" | "Text" | "Bool" | "Unit" | "Option" | "List" | "Result"
+            )
+            || self.types.iter().any(|t| t.name == name)
+        {
+            return self.error("type names must be unique, start with an uppercase letter and avoid built-in types");
+        }
+        Ok(name)
+    }
+    fn data_type(&mut self, public: bool) -> DResult<()> {
+        let tagged = self.eat("enum");
+        if !tagged {
+            self.expect("struct")?;
+        }
+        let name = self.type_name()?;
+        self.expect("{")?;
+        let mut members = Vec::new();
+        let mut depth = 1;
+        while !self.eat("}") {
+            let field = self.ident()?;
+            if field == "clone" || members.iter().any(|(n, _)| *n == field) {
+                return self.error("duplicate or reserved member name");
+            }
+            let ty = if tagged && !self.at("(") {
+                Type::Unit
+            } else {
+                self.expect(if tagged { "(" } else { ":" })?;
+                let ty = self.ty()?;
+                if ty == Type::Unit {
+                    return self.error("Unit cannot be stored");
+                }
+                if tagged {
+                    self.expect(")")?;
+                }
+                ty
+            };
+            if let Type::Named(i) = ty {
+                depth = depth.max(self.types[i].depth + 1);
+            }
+            if depth > 32 || members.len() >= 256 {
+                return self.error("data types allow 256 members and 32 levels of nesting");
+            }
+            members.push((field, ty));
+            if !self.at("}") {
+                self.expect(",")?;
+            }
+        }
+        if members.is_empty() {
+            return self.error("data types require at least one member");
+        }
+        self.types.push(DataType {
+            name,
+            tagged,
+            members,
+            public,
+            depth,
+        });
+        Ok(())
+    }
+    fn qualified(&self, name: String) -> String {
+        if let Some(namespace) = &self.package
+            && !name.contains('.')
+            && name != "hole"
+        {
+            format!("{namespace}.{name}")
+        } else {
+            name
+        }
+    }
     fn program(&mut self) -> DResult<Program> {
         let mut functions = Vec::new();
         let mut tests = Vec::new();
+        let mut namespaces = std::collections::BTreeSet::new();
         while self.current().kind != TokenKind::Eof {
             let start = self.current().start;
-            let public = self.eat("pub");
-            if self.eat("fn") {
+            if self.package.is_some() && self.eat("}") {
+                self.package = None;
+                continue;
+            }
+            if self.package.is_none() && self.eat("package") {
                 let name = self.ident()?;
+                if !name.starts_with(|c: char| c.is_ascii_lowercase())
+                    || matches!(
+                        name.as_str(),
+                        "clock"
+                            | "csv"
+                            | "dotenv"
+                            | "env"
+                            | "fs"
+                            | "http"
+                            | "io"
+                            | "json"
+                            | "list"
+                            | "net"
+                            | "option"
+                            | "parallel"
+                            | "process"
+                            | "result"
+                            | "sse"
+                            | "task"
+                            | "tcp"
+                            | "test"
+                            | "text"
+                            | "udp"
+                            | "websocket"
+                            | "xml"
+                            | "gen"
+                            | "hole"
+                            | "edit"
+                            | "take"
+                            | "true"
+                            | "false"
+                            | "if"
+                            | "else"
+                            | "for"
+                            | "while"
+                            | "match"
+                            | "assert"
+                            | "let"
+                            | "return"
+                            | "var"
+                    )
+                    || !namespaces.insert(name.clone())
+                {
+                    return self.error(
+                        "packages need a unique lowercase namespace outside the standard library",
+                    );
+                }
+                self.expect("{")?;
+                self.package = Some(name);
+                continue;
+            }
+            let public = self.eat("pub");
+            if self.package.is_some() && !self.at("fn") {
+                return self.error("a package block can contain only functions");
+            }
+            if self.at("struct") || self.at("enum") {
+                self.data_type(public)?;
+            } else if self.eat("fn") {
+                let local = self.ident()?;
+                let name = self.qualified(local);
+                if self.eat("<") {
+                    loop {
+                        let ty = self.type_name()?;
+                        if self.generics.contains(&ty) {
+                            return self.error("duplicate type parameter");
+                        }
+                        self.generics.push(ty);
+                        if !self.eat(",") {
+                            break;
+                        }
+                    }
+                    self.expect(">")?;
+                }
                 self.expect("(")?;
                 let mut params = Vec::new();
                 if !self.at(")") {
@@ -437,7 +764,14 @@ impl Parser<'_> {
                 let body_start = self.current().start;
                 let body = self.block()?;
                 let end = self.tokens[self.pos - 1].end;
+                for i in 0..self.generics.len() {
+                    if !params.iter().any(|p| p.ty == Type::Generic(i)) {
+                        return self
+                            .error("each type parameter must occur in the input parameters");
+                    }
+                }
                 functions.push(Function {
+                    generics: std::mem::take(&mut self.generics),
                     name,
                     public,
                     params,
@@ -450,47 +784,126 @@ impl Parser<'_> {
                     body_start,
                     end,
                 });
-            } else if !public && (self.at("test") || self.at("property")) {
-                let property = self.eat("property");
+            } else if !public && (self.at("test") || self.at("property") || self.at("model")) {
+                let model = self.eat("model");
+                let property = model || self.eat("property");
                 if !property {
                     self.expect("test")?;
                 }
                 let name = self.string()?;
-                let generator = if property {
+                let mut inputs = Vec::new();
+                if property {
                     self.expect("(")?;
-                    let name = self.ident()?;
-                    self.expect("in")?;
-                    if self.path()? != "gen.int" {
-                        return self.error("v0 properties require gen.int");
+                    loop {
+                        let variable = self.ident()?;
+                        if variable.len() > 128 {
+                            return self.error("generated variable names must fit in 128 bytes");
+                        }
+                        self.expect("in")?;
+                        let domain = self.domain()?;
+                        inputs.push((variable, domain));
+                        if !self.eat(",") {
+                            break;
+                        }
                     }
-                    self.expect("(")?;
-                    self.expect("min")?;
-                    self.expect(":")?;
-                    let min = self.integer()?;
-                    self.expect(",")?;
-                    self.expect("max")?;
-                    self.expect(":")?;
-                    let max = self.integer()?;
                     self.expect(")")?;
-                    self.expect(")")?;
-                    if min > max {
-                        return self.error("generator minimum exceeds maximum");
-                    }
-                    Some((name, min, max))
+                }
+                // Preserve the original scalar generator ABI, including its edge order.
+                let generator = if !model
+                    && let [(name, crate::generate::Domain::Int(min, max))] = &inputs[..]
+                {
+                    let scalar = Some((name.clone(), *min, *max));
+                    inputs.clear();
+                    scalar
                 } else {
                     None
                 };
+                if crate::generate::slots(&inputs) > 512 {
+                    return self.error("generated case exceeds 512 scalar slots");
+                }
+                let paths = model.then(|| crate::generate::count(&inputs));
+                if paths.is_some_and(|n| n > 1_000_000) {
+                    return self.error("model domain exceeds 1000000 paths");
+                }
+                let mut targets = Vec::new();
+                if model && self.eat("reaches") {
+                    self.expect("(")?;
+                    loop {
+                        let label = self.string()?;
+                        if label.is_empty()
+                            || label.len() > 128
+                            || targets.len() >= 63
+                            || targets.contains(&label)
+                        {
+                            return self.error("models allow up to 63 unique nonempty targets of at most 128 bytes");
+                        }
+                        targets.push(label);
+                        if !self.eat(",") {
+                            break;
+                        }
+                    }
+                    self.expect(")")?;
+                }
+                let mut clock_start_ms = None;
+                let mut fixtures = Vec::new();
+                if self.eat("with") {
+                    loop {
+                        if self.eat("clock") {
+                            if clock_start_ms.is_some() {
+                                return self.error("duplicate clock fixture");
+                            }
+                            self.expect("(")?;
+                            let start_ms = self.integer()?;
+                            if start_ms < 0 {
+                                return self.error("test clock start must be nonnegative");
+                            }
+                            self.expect(")")?;
+                            clock_start_ms = Some(start_ms);
+                        } else {
+                            let fixture = match self.ident()?.as_str() {
+                                "fs" => Fixture::Fs,
+                                "env" => Fixture::Env,
+                                "net" => Fixture::Net,
+                                "stdout" => Fixture::Stdout,
+                                _ => {
+                                    return self
+                                        .error("expected fs, env, net, stdout or clock(START_MS)");
+                                }
+                            };
+                            if fixtures.contains(&fixture) {
+                                return self.error("duplicate test fixture");
+                            }
+                            fixtures.push(fixture);
+                        }
+                        if !self.eat(",") {
+                            break;
+                        }
+                    }
+                }
                 tests.push(Test {
+                    fixtures,
                     name,
                     generator,
+                    inputs,
+                    paths,
+                    targets,
+                    clock_start_ms,
                     body: self.block()?,
                     at: start,
+                    end: self.tokens[self.pos - 1].end,
                 });
             } else {
-                return self.error("expected fn, test, or property");
+                return self.error("expected struct, enum, fn, test, or property");
             }
         }
-        Ok(Program { functions, tests })
+        if self.package.is_some() {
+            return self.error("unclosed package block");
+        }
+        Ok(Program {
+            types: std::mem::take(&mut self.types),
+            functions,
+            tests,
+        })
     }
     fn block(&mut self) -> DResult<Vec<Stmt>> {
         self.enter()?;
@@ -535,6 +948,7 @@ impl Parser<'_> {
                     name,
                     annotation,
                     value: self.expr(0)?,
+                    propagate: self.eat("?"),
                 }
             } else if self.eat("return") {
                 StmtKind::Return(if self.at("}") || self.at(";") {
@@ -698,7 +1112,20 @@ impl Parser<'_> {
                             }
                         }
                         self.expect(")")?;
-                        ExprKind::Call(name, args)
+                        let callback = match name.as_str() {
+                            "parallel.map" | "task.scope" | "http.serve" => Some(1),
+                            "http.serve_app" | "http.serve_api" => Some(2),
+                            _ => None,
+                        };
+                        if let Some(i) = callback
+                            && let Some(Expr {
+                                kind: ExprKind::Var(worker),
+                                ..
+                            }) = args.get_mut(i)
+                        {
+                            *worker = self.qualified(worker.clone());
+                        }
+                        ExprKind::Call(self.qualified(name), args)
                     } else {
                         ExprKind::Var(name)
                     };

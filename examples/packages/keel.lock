@@ -1,0 +1,9 @@
+{
+  "packages": {
+    "scores": {
+      "path": "vendor/scores.keel",
+      "sha256": "62c86d26e122d42152e2198469818d1bd3be995032859e8212e8675f12639e9e"
+    }
+  },
+  "schema": 1
+}

@@ -1,12 +1,13 @@
 # Recorded local measurements
 
-Measured 2026-10-03 02:30 UTC (2026-10-02 evening in New York), on an Apple M1
+Measured 2026-10-03 02:30 UTC, on an Apple M1
 with 8 logical CPUs and 16 GiB RAM, macOS 27.2 ARM64. Rust 1.98.1 and Apple
 Clang 21.0.0 were installed. Compiler SHA-256:
 `d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218`.
 There was no Git repository, so a commit revision could not be recorded.
 
-The complete raw observations and command lines are in [local.json](local.json).
+The observations and commands in [local.json](local.json) use the
+[public redactions](#public-redactions) described below.
 Each repeated measurement used 7 samples and a generated corpus of 2,500 tiny
 private functions (10,003–10,006 lines, depending on language). These functions
 are mostly unused and can be eliminated; this is a frontend/iteration workload,
@@ -87,5 +88,19 @@ and test-generation tasks. Compact context, focused syntax guidance and combined
 validation reduced reported tokens in these Keel-to-Keel comparisons: 50.8% in the
 six-task development comparison and 61.8% on two reserved tasks. These figures do
 not establish an advantage over C or Rust; the original pilot and economic gate
-above remain unchanged. All raw prompts, attempts, budgets and oracle results are
-retained, including over-budget outcomes.
+above retain the same results. All attempts, budgets and oracle results are
+included, including over-budget outcomes.
+
+## Public redactions
+
+These public copies replace home directories, temporary workspaces, absolute
+compiler installation paths and agent session IDs with placeholders. Paths in
+prompts and events use equal-length substitutions so measured byte totals still
+match. Each affected trial records the original record and event digests under
+`publication_redactions`, plus the original prompt digest where applicable.
+The public copies have their own checksums. The original digests identify
+the private originals and cannot be verified from a redacted copy alone.
+
+The registered plans, source artifacts, token counts, costs, timings, acceptance
+decisions and scores are unchanged. The frozen reports can be reproduced with
+each run's archived harness. Review new trial exports before publishing them.

@@ -17,7 +17,7 @@ fn root_language_guide_examples_are_checked_and_tested_by_both_engines() {
         assert_eq!(report["status"], "TESTED", "{report}");
         count += 1;
     }
-    assert_eq!(count, 6, "keep the runnable language tour covered");
+    assert_eq!(count, 9, "keep the runnable language tour covered");
 }
 
 #[test]
@@ -184,4 +184,99 @@ fn review_reports_changed_acceptance_body_even_with_same_test_count() {
         report["test_changes"][0]["acceptance_review_required"],
         true
     );
+}
+
+#[test]
+fn test_selection_removes_unreachable_native_dependencies_and_keeps_exact_match_priority() {
+    let source = r#"
+        fn host() effects { net.connect } { http.get("https://example.org") }
+        fn other() -> Bool { return false }
+        test "goal plus" { assert other() }
+        test "goal" { assert true }
+    "#;
+    let (program, analysis) = checked(source).unwrap();
+    let args = ["--filter".into(), "goal".into()];
+    let subset = impact::select(source, &program, &analysis, &args)
+        .unwrap()
+        .unwrap();
+    assert!(subset.program.functions.is_empty());
+    assert_eq!(subset.program.tests.len(), 1);
+    assert!(!native::uses_builtin(&subset.analysis, "http.get"));
+    let generated = native::emit(&subset.program, &subset.analysis, true);
+    assert!(!generated.contains("f_host("));
+    assert!(!generated.contains("test_1("));
+    let mut service = service::Service::new(1_000_000);
+    let failure = service.request(json!({"method":"test","source":source,"args":["--affected-by","other","--engine","reference"]}));
+    assert_eq!(failure["result"]["status"], "FAILED");
+    assert_eq!(failure["result"]["selection"]["selected"], 1);
+    assert_eq!(failure["result"]["tests"][0]["name"], "goal plus");
+    assert_eq!(service.request(json!({"method":"test","source":source,"args":["--filter","goal","--engine","reference"]}))["result"]["status"],"TESTED");
+}
+
+#[test]
+fn service_reuses_only_unchanged_checks_and_keeps_fresh_calls_and_positions() {
+    let mut service = service::Service::new(1_000_000);
+    let initial = r#"fn a() -> Int { return 1 }
+fn b() -> Int { return 2 }
+fn c() -> Int { return a() }
+test "via c" { assert c() == 1 }"#;
+    let changed = initial.replace("return a()", "return b() + 0");
+    let inspect_b = |s: &str| json!({"method":"inspect","source":s,"args":["--symbol","b"]});
+    assert_eq!(
+        service.request(inspect_b(initial))["result"]["affected_tests"],
+        json!([])
+    );
+    assert_eq!(
+        service.request(inspect_b(&changed))["result"]["affected_tests"],
+        json!(["via c"])
+    );
+    let stats = |s: &mut service::Service| {
+        s.request(json!({"method":"stats"}))["result"]["reused_declarations"]
+            .as_u64()
+            .unwrap()
+    };
+    assert_eq!(stats(&mut service), 3);
+    let report = service.request(json!({"method":"test","source":changed,"args":["--engine","reference","--affected-by","b"]}));
+    assert_eq!(report["result"]["status"], "FAILED");
+    assert_eq!(
+        report["result"]["tests"][0]["failure"]["offset"],
+        changed.find("c() == 1").unwrap()
+    );
+    assert_eq!(stats(&mut service), 3);
+    let different = changed.replace("b() -> Int", "b(n: Int) -> Int");
+    let error = service.request(json!({"method":"check","source":different}));
+    assert_eq!(error["result"], checked(&different).err().unwrap());
+    assert_eq!(error["result"]["diagnostics"][0]["kind"], "arity");
+    assert_eq!(stats(&mut service), 3);
+}
+
+#[test]
+fn service_edits_match_fresh_checks_across_holes_effects_and_tests() {
+    let mut service = service::Service::new(1_000_000);
+    let original = r#"fn now() -> Int { return 1 } test "one" { assert now() == 1 }"#;
+    let hole = original.replace("1 } test", "hole(\"unfinished\") } test");
+    let clock = original.replace(
+        "Int { return 1",
+        "Int effects { clock.read } { return clock.millis()",
+    );
+    let fixture = clock.replace("\"one\" {", "\"one\" with clock(1) {");
+    for source in [
+        original.to_owned(),
+        hole.clone(),
+        format!("// 🌊\n{hole}"),
+        original.to_owned(),
+        clock.clone(),
+        fixture.clone(),
+        clock,
+        original.to_owned(),
+        original.replace("assert now() == 1", "assert now()"),
+        original.to_owned(),
+        format!("{original} test \"one\" {{ assert false }}"),
+        original.to_owned(),
+        original.replace("return 1", "return false"),
+    ] {
+        let request = json!({"method":"check","source":source});
+        let fresh = service::Service::new(0).request(request.clone());
+        assert_eq!(service.request(request), fresh, "{source}");
+    }
 }
