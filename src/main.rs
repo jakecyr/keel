@@ -21,6 +21,7 @@ mod terminal;
 mod tests;
 #[cfg(test)]
 mod tooling_tests;
+mod wasm;
 
 use check::Analysis;
 use serde_json::{Value, json};
@@ -881,7 +882,7 @@ fn review(source: &str, program: &Program, args: &[String]) -> Result<Value> {
 }
 fn usage() {
     terminal::document(
-        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel lock PROJECT [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
+        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel lock PROJECT [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [--target native|wasm] [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
     );
 }
 fn execute() -> Result<i32> {
@@ -1087,7 +1088,28 @@ fn execute() -> Result<i32> {
             }
             json!({"status":if check_only && !changed.is_empty(){"FAILED"}else{"FORMATTED"},"changed":changed.iter().map(|(p,_)|&p.path).collect::<Vec<_>>(),"check_only":check_only,"message":"Conservative indentation/whitespace formatting; string bytes and comments preserved."})
         }
+        "build" if option(&args, "--target")?.as_deref() == Some("wasm") => {
+            if !analysis.holes.is_empty() {
+                return Err("Wasm builds reject unresolved holes".into());
+            }
+            if args
+                .iter()
+                .any(|a| matches!(a.as_str(), "--emit-c" | "--incremental" | "--profile"))
+            {
+                return Err("Wasm does not support --emit-c, --profile or --incremental".into());
+            }
+            let output = PathBuf::from(
+                option(&args, "-o")?.unwrap_or_else(|| format!("build/{}.wasm", project.name)),
+            );
+            files::protect(&output, &project.inputs)?;
+            let (bytes, exports) = wasm::emit(&program, &analysis)?;
+            files::atomic_write(&output, &bytes, None)?;
+            json!({"status":"BUILT","backend":"WebAssembly","binary":output,"bytes":bytes.len(),"exports":exports,"revision":revision(source),"contracts":"ENFORCED"})
+        }
         "build" | "run" => {
+            if option(&args, "--target")?.is_some_and(|v| v != "native") {
+                return Err("--target must be native or wasm".into());
+            }
             if !analysis.holes.is_empty() {
                 progress.finish();
                 report(

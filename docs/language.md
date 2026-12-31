@@ -69,6 +69,15 @@ worker calls, and input holds at most 4096 tasks. Seed sets the initial
 shuffle. The native executable runs concurrent workers. Both test engines
 use deterministic scheduling. A step must return to observe cancellation.
 
+Build a WebAssembly library with
+`keel build examples/kernels.keel --target wasm -o build/kernels.wasm`.
+Top-level `pub fn` declarations become exports. Keel checks the entire
+source, then lowers reachable pure functions with concrete Int, Bool or Unit
+results and scalar parameters. Use JavaScript BigInt for Int and 0 or 1
+for Bool. No runtime imports or main function are required. Assertions,
+contracts, overflow and invalid division trap. Host calls, containers,
+generic functions and user-defined data in the export graph are unsupported.
+
 ## Types and expressions
 
 | Type | Meaning |

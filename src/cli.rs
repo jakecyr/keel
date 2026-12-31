@@ -36,7 +36,7 @@ pub fn help(command: &str) -> Option<&'static str> {
             "keel check [FILE_OR_PROJECT] [--json] [--profile]\n\nCheck syntax, types, ownership and effects. Defaults to the current project. Does not run tests; incomplete holes exit nonzero."
         }
         "build" => {
-            "keel build [FILE_OR_PROJECT] [-o BINARY] [--emit-c FILE] [--incremental] [--profile] [--json]\n\nBuild a native executable using your C compiler. Defaults to the current project; the result prints its executable path. Unresolved holes are rejected.\n\n  keel build -o build/hello\n  ./build/hello --allow-stdout"
+            "keel build [FILE_OR_PROJECT] [--target native|wasm] [-o BINARY] [--emit-c FILE] [--incremental] [--profile] [--json]\n\nBuild a native executable using your C compiler. --target wasm exports pure scalar pub functions as an import-free library. Defaults to the current project; the result prints its executable path. Unresolved holes are rejected.\n\n  keel build -o build/hello\n  ./build/hello --allow-stdout"
         }
         "run" => {
             "keel run [FILE_OR_PROJECT] [-o BINARY] [--emit-c FILE] [--incremental] [--profile] [--json]\n         [--policy POLICY.json | --allow-stdout --allow-net=127.0.0.1:PORT]\n         [--allow-connect=ORIGIN --allow-read=PATH --allow-env=NAME]\n         [--allow-write=PATH --allow-exec=PATH --allow-clock=monotonic]\n\nBuild and run the current project by default. No external authority is granted implicitly. The starter greeting needs --allow-stdout. Policy files cannot be combined with permission overrides.\n\n  keel run --allow-stdout"
@@ -85,7 +85,7 @@ pub fn validate(args: &[String]) -> Result<(), String> {
         "inspect" => (&["--json"], &["--symbol", "--max-chars"]),
         "build" => (
             &["--json", "--incremental", "--profile"],
-            &["-o", "--emit-c"],
+            &["-o", "--emit-c", "--target"],
         ),
         "run" => (
             &["--json", "--allow-stdout", "--incremental", "--profile"],

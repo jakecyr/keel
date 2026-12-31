@@ -292,6 +292,15 @@ for UTF-8 bytes. Native builds use SIMD on supported targets. Run
 `keel test . --engine both --profile --json` for timings and evaluator counters
 or `keel run . --profile` for native calls and allocation requests on stderr.
 
+Build a WebAssembly library with
+`keel build examples/kernels.keel --target wasm -o build/kernels.wasm`.
+Top-level `pub fn` declarations become exports. Keel checks the entire
+source, then lowers reachable pure functions with concrete Int, Bool or Unit
+results and scalar parameters. Use JavaScript BigInt for Int and 0 or 1
+for Bool. No runtime imports or main function are required. Assertions,
+contracts, overflow and invalid division trap. Host calls, containers,
+generic functions and user-defined data in the export graph are unsupported.
+
 ## Projects and agent workflow
 
 `keel init` scaffolds the current directory; `keel init NAME` creates a directory.

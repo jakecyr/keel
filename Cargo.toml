@@ -14,3 +14,4 @@ serde_json = { version = "=1.0.151", features = ["raw_value"] }
 libc = "=0.2.189"
 roxmltree = "=0.21.1"
 sha2 = "=0.10.9"
+wasm-encoder = { version = "=0.264.0", default-features = false }

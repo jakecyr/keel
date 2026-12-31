@@ -1383,3 +1383,57 @@ fn inline_packages_reject_invalid_or_duplicate_namespaces() {
         w.json(&["check", "math.keel", "--json"], false);
     }
 }
+
+#[test]
+fn wasm_exports_preserve_checked_arithmetic_loops_short_circuit_and_contracts() {
+    let w = Workspace::new();
+    let src = format!(
+        "{}\n{}",
+        include_str!("../examples/kernels.keel"),
+        r#"
+    pub fn add(a:Int,b:Int)->Int{return a+b}
+    pub fn sub(a:Int,b:Int)->Int{return a-b}
+    pub fn mul(a:Int,b:Int)->Int{return a*b}
+    pub fn div(a:Int,b:Int)->Int{return a/b}
+    pub fn rem(a:Int,b:Int)->Int{return a%b}
+    pub fn sign(a:Int)->Int{if a<0{return -a} return a}
+    pub fn branch(skip:Bool,n:Int)->Bool{return skip || (4/n == 1)}
+    pub fn bad_post(n:Int)->Int ensures result!=n {return n}
+    pub fn check(n:Int){assert n>0}
+    fn private_helper() effects{io.stdout}{io.println("unreachable")}
+    "#
+    );
+    w.write("app.keel", &src);
+    let build = [
+        "build",
+        "app.keel",
+        "--target",
+        "wasm",
+        "-o",
+        "kernel.wasm",
+        "--json",
+    ];
+    let report = w.json(&build, true);
+    assert_eq!(report["backend"], "WebAssembly");
+    let node = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/wasm.cjs");
+    let result = w.run_command(w.command("node", &[node.to_str().unwrap(), "kernel.wasm"]));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let bytes = fs::read(w.path("kernel.wasm")).unwrap();
+    w.json(&build, true);
+    assert_eq!(bytes, fs::read(w.path("kernel.wasm")).unwrap());
+    for invalid in [
+        "pub fn get()->Text{return \"a\"}",
+        "pub fn external() effects {io.stdout}{io.println(\"x\")}",
+        "pub fn unsupported()->Int{return list.len([1])}",
+        "pub fn empty()->Int{return hole(\"value\")}",
+        "fn private(){}",
+    ] {
+        w.write("app.keel", invalid);
+        w.json(&build, false);
+        assert_eq!(bytes, fs::read(w.path("kernel.wasm")).unwrap());
+    }
+}
