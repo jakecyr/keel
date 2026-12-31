@@ -1,16 +1,61 @@
 "use strict";
+
+function wireDemo() {
+  const result = document.querySelector("#demo-result");
+  const toggle = document.querySelector("#demo-toggle");
+  const operator = document.querySelector("#operator");
+  const table = document.querySelector(".demo-cases");
+  const modules = JSON.parse(document.querySelector("#deadline-demo").textContent);
+  function load(encoded) {
+    const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+    return new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports.is_fresh;
+  }
+  try {
+    const before = load(modules.before);
+    const after = load(modules.after);
+    function run(fixed) {
+      const isFresh = fixed ? after : before;
+      const cases = [[-1, true], [0, false], [1, false]];
+      let passed = 0;
+      table.tBodies[0].replaceChildren();
+      for (const [now, expected] of cases) {
+        const actual = isFresh(BigInt(now), BigInt(0)) === 1;
+        const success = actual === expected;
+        if (success) passed++;
+        const row = table.tBodies[0].insertRow();
+        for (const value of [now, expected, actual, success ? "Pass" : "Fail"]) {
+          row.insertCell().textContent = String(value);
+        }
+        row.className = success ? "passed" : "failed";
+      }
+      operator.textContent = fixed ? "<" : "<=";
+      operator.classList.toggle("fixed", fixed);
+      result.textContent = passed === cases.length
+        ? "3/3 passed · expired at 0"
+        : passed + "/3 passed · failed at 0";
+      toggle.textContent = fixed ? "Restore bug" : "Apply fix & rerun";
+      toggle.onclick = () => run(!fixed);
+    }
+    run(false);
+    table.hidden = toggle.hidden = false;
+  } catch {
+    result.textContent = "WebAssembly unavailable. Follow the CLI example below.";
+  }
+}
+wireDemo();
+
 const workflow = {
   context: {
-    code: "$ keel agent context . --symbol square --json\n\nSupported language reference\nAvailable commands + built-in API discovery\nCurrent source revision\nsquare: implementation + signature\nDependencies + callers + contracts + holes",
-    note: "The CLI supplies the context. Your agent chooses how to use it. Implementation snippets can be bounded; the full response has no total token-budget guarantee.",
-  },
-  edit: {
-    code: '$ keel edit . --request edit.json --json\n\n{\n  "base_revision": "COPY_FROM_CONTEXT",\n  "target": "fn:square",\n  "operation": "replace_body",\n  "source": "{ return value * value }",\n  "run": "affected_checks_and_tests"\n}',
-    note: "Use the real revision from context. Stale or invalid edits leave source unchanged. Manifest acceptance files are protected by this tool; ordinary file edits still work.",
+    code: document.querySelector("#workflow-code").textContent,
+    note: document.querySelector("#workflow-note").textContent,
   },
   check: {
-    code: "$ keel fmt . --check\n$ keel check . --json\n$ keel lint . --json\n$ keel test . --engine both --json\n\nCHECKED  types, ownership, effects\nTESTED   recorded native + reference cases\n\nReached hole? BLOCKED. Timeout? UNKNOWN.",
-    note: "The edit request conservatively checks the entire candidate and runs all tests. TESTED is sampled evidence. Runtime contracts are ENFORCED, never formally PROVEN.",
+    code: "$ keel test examples/counterexample.keel --affected-by is_fresh --engine both --value 0 --trace --json\n\nFAILED  expired values are never fresh\nInput   deadline = 0\nTrace   call is_fresh → return → assert fail\nEngines agree on assertion_failure",
+    note: "The unchanged property calls is_fresh(deadline, deadline). Replay one specific input to see the reference trace. The native engine checks the same boundary.",
+  },
+  edit: {
+    code: '$ keel edit examples/counterexample.keel --request edit.json --json\n\n{\n  "base_revision": "COPY_FROM_INSPECT",\n  "target": "fn:is_fresh",\n  "operation": "replace_body",\n  "source": "{ return now < deadline }",\n  "run": "affected_checks_and_tests"\n}\n\n$ keel test examples/counterexample.keel --engine both',
+    note: "Save this JSON with the current revision as edit.json. Keel checks the candidate and runs all native tests before writing it. The last command rechecks both engines with fresh cases.",
   },
 };
 function wireTabs(container, onSelect) {
@@ -102,19 +147,22 @@ metricSelect.addEventListener("change", updateChart);
 document
   .querySelectorAll('input[name="percentile"]')
   .forEach((input) => input.addEventListener("change", updateChart));
-const downloadInstall = document.querySelector("#install-code").textContent;
+const downloadInstall = `curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/jakecyr/keel/master/scripts/install.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
+keel doctor`;
+const releaseNote = "The latest release may predate the features on this page. ";
 const installMethods = {
   macos: {
     code: downloadInstall,
-    note: "Requires macOS 15+ and a C compiler. Run `xcode-select --install` if needed. Add the PATH line to ~/.zshrc for new terminals.",
+    note: releaseNote + "Requires macOS 15+ and a C compiler. Run `xcode-select --install` if needed. Add the PATH line to ~/.zshrc for new terminals.",
   },
   linux: {
     code: downloadInstall,
-    note: "Requires x86_64 with glibc 2.35+ or ARM64 with glibc 2.39+. On Debian/Ubuntu, install a C compiler with `sudo apt-get install build-essential`. Add the PATH line to ~/.bashrc or ~/.zshrc. Alpine/musl is not supported.",
+    note: releaseNote + "Requires x86_64 with glibc 2.35+ or ARM64 with glibc 2.39+. On Debian/Ubuntu, install a C compiler with `sudo apt-get install build-essential`. Add the PATH line to ~/.bashrc or ~/.zshrc. Alpine/musl is not supported.",
   },
   source: {
-    code: 'git clone https://github.com/jakecyr/keel.git\ncd keel\ncargo install --path . --locked\nexport PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"\nkeel doctor',
-    note: "Source builds need Rust/Cargo and a C compiler. Add the Cargo PATH line to your shell profile. See the installation guide for supported platforms and reinstalling.",
+    code: document.querySelector("#install-code").textContent,
+    note: document.querySelector("#install-note").textContent,
   },
 };
 wireTabs(document.querySelector(".install-tabs"), (tab) => {

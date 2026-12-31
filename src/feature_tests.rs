@@ -226,9 +226,55 @@ fn deduplication_matches_independent_reference_over_generated_lists() {
     assert_eq!(evaluate(&source)["status"], "TESTED");
 }
 
+// Include partial blocks, high bits, every lane, and both ends of Int.
+// Grow the list so initialized length and buffer capacity can differ.
+const SEARCH_BOUNDARIES: &str = r#"
+    test "list membership at block boundaries" {
+        var values = []
+        var n = 0
+        while n <= 70 {
+            assert !list.contains(values, -1)
+            assert !list.contains(values, 0)
+            assert !list.contains(values, 4294967296 + n)
+            var j = 0
+            while j < n {
+                assert list.contains(values, 4294967296 + j)
+                j = j + 1
+            }
+            list.push(edit values, 4294967296 + n)
+            n = n + 1
+        }
+        list.set(edit values, 4, -9223372036854775808)
+        list.set(edit values, 35, 9223372036854775807)
+        assert list.contains(values, -9223372036854775808)
+        assert list.contains(values, 9223372036854775807)
+        assert !list.contains(values, 4294967300)
+        assert !list.contains(values, 4294967331)
+    }
+    property "test clock isolation" (delta in gen.int(min: 0, max: 500)) with clock(42) {
+        assert clock.millis() == 42
+        test.advance_clock(delta)
+        assert clock.millis() == 42 + delta
+    }
+"#;
+
+#[test]
+fn native_search_matches_reference_at_block_boundaries() {
+    let (p, a) = checked(SEARCH_BOUNDARIES).unwrap();
+    let report = test_engine(
+        SEARCH_BOUNDARIES,
+        &p,
+        &a,
+        &["--engine".into(), "both".into()],
+    )
+    .unwrap();
+    assert_eq!(report["status"], "TESTED", "{report}");
+}
+
 #[test]
 fn collections_and_results_under_native_memory_sanitizers() {
     let mut source = include_str!("../examples/collections.keel").to_string();
+    source.push_str(SEARCH_BOUNDARIES);
     source.push_str(r#"
         fn pass(items: take List<Int>) -> List<Int> { return items }
         fn change(items: edit List<Int>) { items = [1, 2, 3] }
@@ -280,12 +326,8 @@ fn collections_and_results_under_native_memory_sanitizers() {
     // Sanitizer initialization on hosted Intel macOS is much slower than an
     // ordinary native test. Keep the same assertions and a bounded deadline.
     limits.timeout_ms = 10_000;
-    for index in 0..program.tests.len() {
+    for (index, test) in program.tests.iter().enumerate() {
         let (state, failure) = run_worker(&binary, index, &limits, None).unwrap();
-        assert_eq!(
-            state, "TESTED",
-            "{}: {failure:?}",
-            program.tests[index].name
-        );
+        assert_eq!(state, "TESTED", "{}: {failure:?}", test.name);
     }
 }

@@ -1,0 +1,34 @@
+enum Step { Yield(Int), Done(Int), Cancel(Text) }
+
+fn count_down(id: Int, remaining: Int) -> Step {
+    if remaining < 0 { return Step.Cancel(text.from_int(id)) }
+    if remaining == 0 { return Step.Done(id) }
+    return Step.Yield(remaining - 1)
+}
+
+fn verify() {
+    var output = [99]
+    assert task.scope([1, 3, 0], count_down, 3, 6, 7, edit output) == result.err("task step budget exhausted")
+    assert output == [99]
+    assert task.scope([0, -1, 2], count_down, 3, 4, 7, edit output) == result.err("1")
+    assert output == [99]
+    assert task.scope([-1, -1, -1], count_down, 3, 3, 1, edit output) == result.err("2")
+    assert task.scope([-1, -1, -1], count_down, 3, 3, 3, edit output) == result.err("1")
+    assert output == [99]
+    assert task.scope([1, 3, 0], count_down, 3, 7, 7, edit output) == result.ok(7)
+    assert output == [0, 1, 2]
+}
+
+test "scope joins and cancels" {
+    verify()
+}
+
+model "every small schedule seed" (seed in gen.int(min: 0, max: 15), width in gen.int(min: 1, max: 4)) {
+    var output = []
+    assert task.scope([2, 3, 1], count_down, width, 9, seed, edit output) == result.ok(9)
+    assert output == [0, 1, 2]
+}
+
+fn main() {
+    verify()
+}

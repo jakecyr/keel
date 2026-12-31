@@ -585,6 +585,7 @@ mod tests {
                 start: 0,
                 end: source.len(),
                 protected: false,
+                dependency: false,
             }],
             inputs: vec![],
             name: "example".into(),

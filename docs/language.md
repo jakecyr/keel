@@ -10,12 +10,34 @@ guide: `keel agent spec language` works without repository paths or web access.
 
 Source is UTF-8. Identifiers use ASCII letters, digits, and underscores, and cannot start with a digit. `//` comments run to the end of the line. String literals support UTF-8 and `\n`, `\r`, `\t`, `\"`, and `\\` escapes. There is no interpolation.
 
-A file contains complete function, example-test, and property declarations.
+A file contains complete type, function, package, test, property and model declarations.
 `keel.json` can explicitly compose entry, source, and acceptance-test files into
-one shared namespace; each file must parse independently. Functions may refer to
+the project namespace. Each file contains complete declarations. Functions may refer to
 declarations later in the file or in another listed file. Duplicate function or
-test names are errors. `pub` marks an intended public interface in inspection;
-there is no module visibility enforcement or automatic import/package discovery.
+test names are errors. `pub` marks an exported package function or an intended application interface.
+
+A local package groups functions under a namespace. For example,
+`package scores { pub fn twice(n: Int) -> Int { return n * 2 } }`
+exports `scores.twice`. Other functions in the block are private.
+Inside the block, ordinary function calls resolve in the same package.
+
+To use a separate package file, add
+`"dependencies": {"scores": "vendor/scores.keel"}` to `keel.json`.
+Review the source before running `keel lock .` to pin it in `keel.lock`.
+Commit both files and the package source. A missing or changed pin stops
+validation. Never relock an unexpected change to make a test pass.
+There are no registry downloads or build scripts.
+
+Each dependency is one file inside the project root with a single namespace
+matching the manifest key, at least one public function, and no tests or type
+declarations. Use a lowercase initial and avoid standard library namespaces.
+Packages may call each other's public functions if both are listed. The lock
+contains SHA-256 digests of exact source bytes and project-relative paths.
+It detects drift from the reviewed copy and does not authenticate publishers.
+Dependency files are protected from application body edits and skipped by
+project formatting. The compiled source order is sorted dependencies, entry,
+sources, then tests. Inspection and affected-test selectors accept qualified
+names such as `scores.twice`.
 
 Source is limited to 4 MiB per compilation snapshot. Parsing rejects nesting over
 64 parser levels and more than 64 consecutive infix operators at one precedence
@@ -34,6 +56,28 @@ Every parameter has an explicit type. A missing return annotation means `Unit`. 
 
 Braces delimit blocks. Semicolons are optional except when a bare `return` needs disambiguation before another token; prefer `return;` for Unit. Newlines are whitespace, not statement terminators. `else` requires braces; use a nested `if` for an else-if chain. Shadowing is rejected in v0 to keep bindings unambiguous.
 
+Use `task.scope(input, step, width, budget, seed, edit output)` for bounded
+work that can yield or cancel. Pass two different integer lists. Declare
+`enum Step { Yield(Int), Done(Int), Cancel(Text) }` and a pure worker
+`fn step(id: Int, state: Int) -> Step`. The initial state comes from
+`input[id]`. Yield requeues the next state. Done provides the final value.
+Cancel returns its error to the caller after the current group joins.
+
+On success the call returns `result.ok(steps)` and replaces output in input
+order. On error output stays unchanged. Width is 1–4, budget is 0–100000
+worker calls, and input holds at most 4096 tasks. Seed sets the initial
+shuffle. The native executable runs concurrent workers. Both test engines
+use deterministic scheduling. A step must return to observe cancellation.
+
+Build a WebAssembly library with
+`keel build examples/kernels.keel --target wasm -o build/kernels.wasm`.
+Top-level `pub fn` declarations become exports. Keel checks the entire
+source, then lowers reachable pure functions with concrete Int, Bool or Unit
+results and scalar parameters. Use JavaScript BigInt for Int and 0 or 1
+for Bool. No runtime imports or main function are required. Assertions,
+contracts, overflow and invalid division trap. Host calls, containers,
+generic functions and user-defined data in the export graph are unsupported.
+
 ## Types and expressions
 
 | Type | Meaning |
@@ -47,8 +91,41 @@ Braces delimit blocks. Semicolons are optional except when a bare `return` needs
 | `Result<Text, Text>` | Owned tagged value: `Ok(Text)` or `Err(Text)`; both match payloads are borrowed |
 | `Unit` | No result; cannot be stored in locals or parameters |
 
-These are specific built-in types, not arbitrary generic instantiations. There
-are no user-defined records/unions, null, closures, or implicit type conversions.
+### User-defined types and functions
+
+Declare data types before use, including across files in manifest order.
+`struct Row { name: Text, score: Int }` creates a nominal type. Construct it
+with `Row("Ana", 42)`. `Row.score(row)` reads a scalar. `Row.name(row)` returns
+an owned copy. Use `Row.clone(row)` for a deep copy. A constructor consumes
+owned fields, so pass a local as `take name`. `enum Status { Ready, Bad(Text) }`
+has constructors `Status.Ready()` and `Status.Bad("reason")`. Match all variants,
+using `Ready => { ... }` and `Bad(reason) => { ... }`. Owned match payloads
+are borrowed. Named types use the same read, edit and take rules as lists.
+
+Generic functions infer each type parameter from arguments. Use
+`fn same<T>(a: read T, b: read T) -> Bool { return a == b }` or
+`fn identity<T>(x: take T) -> T { return x }`. Parameters of type T require
+read or take. Scalar callers pass values normally. An owned variable passed
+to a take parameter needs `take`. Type parameters support equality and
+transfer. Arithmetic and field access require concrete types.
+
+Within a result-returning function, `let n = text.parse_int(input)?` binds
+the success value or immediately returns the error through postconditions
+and cleanup. Use `?` only at the end of a let or var initializer. Both
+built-in results and enums declared as `enum Lookup { Ok(Row), Err(Text) }`
+support this form. The enclosing result must have the same error type.
+Tests must handle errors explicitly.
+
+Use uppercase type names and unique members. The member name `clone` is
+reserved. A declaration has 1–256 members with up to 32 nested data types.
+Variants have zero or one payload. Data members have concrete, non-Unit
+types. Recursive and generic data declarations are unavailable. Generic
+functions can use multiple type parameters. Each must occur in the inputs.
+`keel inspect --json` lists declarations in `types`. A `Named` index refers
+to that array and a `Generic` index refers to the function's `generics` array.
+
+### Locals
+
 
 `let` creates an immutable binding. `var` permits rebinding and explicit exclusive
 borrowing through `edit`. Shadowing is rejected. `result` is reserved for
@@ -122,7 +199,7 @@ function exit. Consuming parameters are destroyed on function exit unless
 transferred. Expression temporaries are destroyed after their enclosing
 statement/condition, except loop inputs and match scrutinees, which remain live
 through their bodies. Traps terminate the process without unwinding cleanup.
-Native execution performs no hidden deep copies. Text uses pointer/length/owned
+Field projection makes an independent copy of owned data. Ordinary read loans avoid deep copies. Text uses pointer/length/owned
 metadata, lists own pointer/length/capacity storage, and Results own their error
 payload. Compiler-generated shallow read copies are borrows. The reference
 evaluator may copy values internally and is not a runtime performance model.
@@ -158,7 +235,7 @@ Matches must contain exactly both variants of their scrutinee type. Missing,
 duplicate, foreign, or malformed arms are compile errors. Payload bindings are
 local to their arm; Err text is read-borrowed and must be cloned to escape.
 Owned scrutinees remain borrowed throughout matching. There are no wildcard
-patterns, guards, user-defined variants, match expressions, or propagation syntax.
+patterns, guards or match expressions.
 
 `text.parse_int` accepts an optional minus followed by ASCII decimal digits,
 including leading zeros and the full signed 64-bit range. Empty text, plus signs,
@@ -266,7 +343,83 @@ property "double is even" (n in gen.int(min: -1000, max: 1000)) {
 }
 ```
 
-v0 generators have one Int variable and inclusive constant bounds. The runner visits bounds and valid 0/−1/1 cases first, then uses seeded xorshift64 samples. Seed 0 is normalized to 1. This is deterministic testing randomness, not cryptographic randomness. No precondition-based filtering is performed: a violated precondition is a failure.
+Single Int properties have inclusive constant bounds. The runner visits bounds and valid 0/−1/1 cases first, then uses seeded xorshift64 samples. Seed 0 is normalized to 1. This is deterministic testing randomness, not cryptographic randomness. No precondition-based filtering is performed: a violated precondition is a failure.
+
+### Product domains and bounded models
+
+Properties can combine generators, as in
+`property "size" (xs in gen.list(min: -2, max: 2, length: 8), flag in gen.bool()) { assert list.len(xs) <= 8 }`.
+The list length ranges from zero through the specified maximum. For a declared
+`struct Point { x: Int, y: Int }` use
+`gen.record(Point, gen.int(min: 0, max: 9), gen.int(min: 0, max: 9))`.
+Supply one generator per field in declaration order. Use `--value N` for a
+single Int property. For all other domains pass the failure's `replay.input`
+as a JSON object using `--input` with an exact `--filter`.
+
+Use `model` in place of `property` to enumerate every input in a small finite
+domain. For operation sequences check invariants after each step. Declare
+required states with `reaches("full")` after the input list and call
+`test.reach("full")` when the state occurs. Missing targets fail a completed
+search. Resource limits or a case cap below the full count give UNKNOWN.
+One replay checks only that input. A complete bounded run is TESTED.
+
+[The queue example](../examples/model.keel) compares a list with a separate
+counting model after every operation. It enumerates 1 + 2 + 4 + 8 + 16 + 32
+paths, covering every binary sequence of length zero through five. Model
+enumeration uses a mixed-radix index, including list length. At most 1,000,000
+paths can be declared. Each case may occupy 512 slots, counting the record
+nodes, scalars, list lengths and maximum list elements. A list holds up to
+256 generated integers. Generated variable and field names fit in 128 bytes.
+There can be up to 63 distinct targets of up to 128 bytes each.
+
+Both engines use a shared domain enumerator and sampler. Native workers
+receive validated binary batches. Each engine checks the program separately.
+Reachability is reported for fully completed batches. After a failure the
+runner tries shorter lists and smaller members within the declared bounds,
+retaining the failure kind and position. A failed or incomplete search
+cannot establish unreachability. A successful search covers the declared
+inputs and bounds only.
+
+### Isolated services
+
+Use `with fs, env, net, stdout` to run application code against isolated services.
+Request only the fixtures you use. They can combine with `clock(0)`.
+Seed files with `test.file("config", "value")`, deny writes with
+`test.deny_write("config")`, supply variables with `test.set_env("KEY", "value")`
+and read captured output with `test.stdout()`. Queue a transport failure with
+`test.reply("GET", url, "", result.text_err("timeout"))`. Unexpected and
+unused requests fail the test. See `keel agent spec stdlib` for request matching.
+Real processes and listeners are unavailable in tests.
+
+### Simulated time
+
+Add `with clock(START_MS)` just before the opening brace of a test or property,
+after any generator. The start is a nonnegative Int literal. Both engines
+supply that clock to all `clock.millis()` calls in the case, including functions
+declaring `clock.read`. Only the test body may call `test.advance_clock(delta)`.
+Zero is allowed. Negative deltas trap with `negative_clock_advance`, and values
+above the Int range trap with `overflow`. Each case, shrink attempt and replay
+starts at the declared time. No other effect becomes available. Real worker
+deadlines still apply.
+
+```text
+fn expired(deadline: Int) -> Bool effects { clock.read } {
+    return clock.millis() >= deadline
+}
+property "deadline" (n in gen.int(min: 0, max: 2)) with clock(99) {
+    test.advance_clock(n)
+    assert expired(100) == (n >= 1)
+}
+```
+
+### Test selection and limits
+
+Use `--affected-by NAME` for tests reaching a named function or `--since PATH`
+for new and changed tests plus tests reaching changed declarations. See the
+[selection rules](agent-protocol.md#focused-validation). With no selector,
+the full suite runs.
+
+Optional [local reuse](agent-protocol.md#opt-in-local-reuse) is available during development. Omit both cache flags for final validation.
 
 The default native engine runs each test declaration in its own subprocess;
 all samples of a property share that process. Defaults are 100 samples, seed 1,
@@ -292,9 +445,8 @@ A failed property may receive up to 32 shrinking attempts, each bounded by its
 worker timeout and remaining suite budget. Shrinking stays within the generator
 domain and requires the same failure kind and source offset. It seeks a smaller
 absolute integer without claiming a globally minimal counterexample. Replay
-requires selecting exactly one property and an in-range `--value`; an exact
-`--filter` name takes priority over substring matching. List/record generators,
-precondition filtering, and stateful simulation are not implemented.
+requires selecting exactly one property or model with an in-range input. An exact
+`--filter` name takes priority over substring matching. Preconditions are checked on every case.
 
 Statuses are `TESTED`, `FAILED`, `BLOCKED`, and `UNKNOWN`. Timeouts, resource limits,
 and empty selections are UNKNOWN; reached holes are BLOCKED. `cases` is the

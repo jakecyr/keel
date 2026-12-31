@@ -582,8 +582,8 @@ static KTextResult k_sse_data(KText s, int64_t wanted) {
   return k_text_error("SSE event not found");
 }
 /* Permissions are exact strings, held outside source by the launcher. */
-static const char *k_std_permissions[256];
-static size_t k_std_permission_count = 0;
+K_GLOBAL const char *k_std_permissions[256];
+K_GLOBAL size_t k_std_permission_count K_INIT(0);
 static bool k_std_permission(const char *arg) {
   if (strncmp(arg, "--allow-connect=", 16) &&
       strncmp(arg, "--allow-read=", 13) && strncmp(arg, "--allow-env=", 12) &&
@@ -669,7 +669,7 @@ typedef struct {
   size_t first, stride;
   int64_t (*fn)(int64_t);
 } KJob;
-static _Thread_local bool k_in_parallel = false;
+K_GLOBAL _Thread_local bool k_in_parallel K_INIT(false);
 static void *k_parallel_worker(void *arg) {
   KJob *j = arg;
   k_in_parallel = true;

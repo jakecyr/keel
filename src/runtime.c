@@ -17,14 +17,55 @@
 #include <fcntl.h>
 #include <poll.h>
 
+/* Keep external linkage for the entire generated call graph. Apple Clang
+   21 otherwise eliminates a necessary range check when specializing a
+   private callee of a worker (see the packages regression test). */
+#define K_LINK __attribute__((visibility("hidden")))
+/* Split compilation defines shared state in the driver only. */
+#if defined(KEEL_UNIT)
+#define K_GLOBAL extern
+#define K_INIT(value)
+#elif defined(KEEL_DRIVER)
+#define K_GLOBAL
+#define K_INIT(value) = value
+#else
+#define K_GLOBAL static
+#define K_INIT(value) = value
+#endif
+/* KEEL_COUNTERS */
+#ifndef K_HIT
+#define K_HIT(i) ((void)0)
+#define K_PROFILE_START() ((void)0)
+#endif
 typedef struct { const char *ptr; size_t len; bool owned; } KText;
-static bool k_has_value = false;
-static int64_t k_case_value = 0;
-static const char *k_net_permission = NULL;
-static bool k_stdout_permission = false;
+K_GLOBAL bool k_has_value K_INIT(false);
+K_GLOBAL int64_t k_case_value K_INIT(0);
+K_GLOBAL const char *k_net_permission K_INIT(NULL);
+K_GLOBAL bool k_stdout_permission K_INIT(false);
 static void k_fail(const char *kind, size_t offset) {
     fprintf(stderr, "{\"kind\":\"%s\",\"offset\":%zu,\"has_value\":%s,\"value\":%" PRId64 "}\n", kind, offset, k_has_value ? "true" : "false", k_case_value);
     exit(strcmp(kind, "hole_reached") == 0 ? 3 : 1);
+}
+/* Only test workers call this. Never interpolate a program string into a report. */
+static void k_operand(int type, int64_t n) {
+    switch (type) {
+    case 0: fprintf(stderr, "%" PRId64, n); break;
+    case 1: fputs(n ? "true" : "false", stderr); break;
+    case 2: fprintf(stderr, "{\"redacted\":true,\"bytes\":%" PRId64 "}", n); break;
+    case 3: fprintf(stderr, "{\"length\":%" PRId64 "}", n); break;
+    case 4: fputs(n ? "\"Some\"" : "\"None\"", stderr); break;
+    case 5: fputs(n ? "\"Ok\"" : "\"Err\"", stderr); break;
+    default: fputs("null", stderr);
+    }
+}
+static void k_comparison_failure(const char *kind, size_t offset, const char *op, int type, int64_t a, int64_t b) {
+    fprintf(stderr, "{\"kind\":\"%s\",\"offset\":%zu,\"has_value\":%s,\"value\":%" PRId64
+            ",\"comparison\":{\"operator\":\"%s\",\"actual\":", kind, offset, k_has_value ? "true" : "false", k_case_value, op);
+    k_operand(type, a);
+    fputs(",\"expected\":", stderr);
+    k_operand(type, b);
+    fputs("}}\n", stderr);
+    exit(1);
 }
 static void k_drop(KText *text) { if (text->owned) free((void *)text->ptr); *text = (KText){0}; }
 static KText k_move(KText *text) { KText result = *text; *text = (KText){0}; return result; }
@@ -82,7 +123,20 @@ static KOption k_none(void) { return (KOption){0}; }
 static KOption k_list_get(KList list, int64_t index) { return index >= 0 && (uint64_t)index < list.len ? k_some(list.ptr[index]) : k_none(); }
 static int64_t k_list_at(KList list, int64_t index, size_t at) { if (index < 0 || (uint64_t)index >= list.len) k_fail("bounds", at); return list.ptr[index]; }
 static void k_list_set(KList *list, int64_t index, int64_t value, size_t at) { if (index < 0 || (uint64_t)index >= list->len) k_fail("bounds", at); list->ptr[index] = value; }
-static bool k_list_contains(KList list, int64_t value) { for (size_t i=0; i<list.len; i++) if (list.ptr[i] == value) return true; return false; }
+static bool k_list_contains(KList list, int64_t value) {
+    /* Compare whole blocks without per-element branches so the C compiler
+       can vectorize. Never read the uninitialized capacity past len. */
+    size_t i = 0;
+    for (; i < list.len && i < 4; ++i) if (list.ptr[i] == value) return true;
+    while (list.len - i >= 16) {
+        unsigned found = 0;
+        for (size_t j = 0; j < 16; ++j) found |= (list.ptr[i + j] == value);
+        if (found) return true;
+        i += 16;
+    }
+    for (; i < list.len; ++i) if (list.ptr[i] == value) return true;
+    return false;
+}
 static bool k_list_equal(KList a, KList b) { return a.len == b.len && (!a.len || memcmp(a.ptr, b.ptr, a.len * sizeof(int64_t)) == 0); }
 static bool k_option_equal(KOption a, KOption b) { return a.some == b.some && (!a.some || a.value == b.value); }
 static KResult k_ok(int64_t value) { return (KResult){true, value, {0}}; }

@@ -22,7 +22,7 @@
         "--version"
       ],
       "returncode": 0,
-      "stdout": "Apple clang version 21.0.0 (clang-2100.3.34.2)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\n",
+      "stdout": "Apple clang version 21.0.0 (clang-2100.3.34.2)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: [compiler-bin]\n",
       "stderr": ""
     },
     {
@@ -82,9 +82,9 @@
         "-std=c11",
         "-O2",
         "-pthread",
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/baseline.c",
+        "[temporary-workspace----------------------------------------------------]/baseline.c",
         "-o",
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/baseline"
+        "[temporary-workspace----------------------------------------------------]/baseline"
       ],
       "returncode": 0,
       "stdout": "",
@@ -96,9 +96,9 @@
         "-std=c11",
         "-O2",
         "-pthread",
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/working_tree.c",
+        "[temporary-workspace----------------------------------------------------]/working_tree.c",
         "-o",
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/working_tree"
+        "[temporary-workspace----------------------------------------------------]/working_tree"
       ],
       "returncode": 0,
       "stdout": "",
@@ -106,7 +106,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/working_tree"
+        "[temporary-workspace----------------------------------------------------]/working_tree"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.019661000,\"requested_bytes\":1890300,\"allocations\":200200,\"accepted\":true}\n",
@@ -114,7 +114,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/working_tree"
+        "[temporary-workspace----------------------------------------------------]/working_tree"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.016476000,\"requested_bytes\":1890300,\"allocations\":200200,\"accepted\":true}\n",
@@ -122,7 +122,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/working_tree"
+        "[temporary-workspace----------------------------------------------------]/working_tree"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.014395000,\"requested_bytes\":1890300,\"allocations\":200200,\"accepted\":true}\n",
@@ -130,7 +130,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/baseline"
+        "[temporary-workspace----------------------------------------------------]/baseline"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.016613000,\"requested_bytes\":2900580300,\"allocations\":200200,\"accepted\":true}\n",
@@ -138,7 +138,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/working_tree"
+        "[temporary-workspace----------------------------------------------------]/working_tree"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.014001000,\"requested_bytes\":1890300,\"allocations\":200200,\"accepted\":true}\n",
@@ -146,7 +146,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/working_tree"
+        "[temporary-workspace----------------------------------------------------]/working_tree"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.014003000,\"requested_bytes\":1890300,\"allocations\":200200,\"accepted\":true}\n",
@@ -154,7 +154,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/baseline"
+        "[temporary-workspace----------------------------------------------------]/baseline"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.016263000,\"requested_bytes\":2900580300,\"allocations\":200200,\"accepted\":true}\n",
@@ -162,7 +162,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/baseline"
+        "[temporary-workspace----------------------------------------------------]/baseline"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.016319000,\"requested_bytes\":2900580300,\"allocations\":200200,\"accepted\":true}\n",
@@ -170,7 +170,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/working_tree"
+        "[temporary-workspace----------------------------------------------------]/working_tree"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.014024000,\"requested_bytes\":1890300,\"allocations\":200200,\"accepted\":true}\n",
@@ -178,7 +178,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/baseline"
+        "[temporary-workspace----------------------------------------------------]/baseline"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.016502000,\"requested_bytes\":2900580300,\"allocations\":200200,\"accepted\":true}\n",
@@ -186,7 +186,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/baseline"
+        "[temporary-workspace----------------------------------------------------]/baseline"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.017600000,\"requested_bytes\":2900580300,\"allocations\":200200,\"accepted\":true}\n",
@@ -194,7 +194,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/baseline"
+        "[temporary-workspace----------------------------------------------------]/baseline"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.018665000,\"requested_bytes\":2900580300,\"allocations\":200200,\"accepted\":true}\n",
@@ -202,7 +202,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/baseline"
+        "[temporary-workspace----------------------------------------------------]/baseline"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.017067000,\"requested_bytes\":2900580300,\"allocations\":200200,\"accepted\":true}\n",
@@ -210,7 +210,7 @@
     },
     {
       "argv": [
-        "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-json-bench-30ys2yjy/working_tree"
+        "[temporary-workspace----------------------------------------------------]/working_tree"
       ],
       "returncode": 0,
       "stdout": "{\"seconds\":0.014311000,\"requested_bytes\":1890300,\"allocations\":200200,\"accepted\":true}\n",
@@ -328,7 +328,7 @@
     }
   },
   "status": "COMPLETE",
-  "compiler": "Apple clang version 21.0.0 (clang-2100.3.34.2)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin\n",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.3.34.2)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: [compiler-bin]\n",
   "baseline": "73f7ba0ce7dcf55a40dd37a707f067ec239380b0",
   "head": "73f7ba0ce7dcf55a40dd37a707f067ec239380b0",
   "git_status": " M .gitignore\n M examples/evolving_arena/README.md\n M examples/evolving_arena/agent-prompt.txt\n M examples/evolving_arena/arena.keel\n M examples/evolving_arena/launch.sh\n M examples/evolving_arena/main.keel\n M examples/evolving_arena/public/index.html\n M examples/evolving_arena/test_arena.py\n M examples/evolving_arena/tests.keel\n M examples/jev_pong/README.md\n M examples/jev_pong/decisions.keel\n M examples/jev_pong/game.keel\n M examples/jev_pong/native.keel\n M examples/jev_pong/run.sh\n M examples/jev_pong/test_pong.py\n M examples/jev_pong/tests.keel\n M examples/jev_pong/web/app.js\n M examples/jev_pong/web/index.html\n M examples/jev_pong/web/style.css\n M scripts/build_site.py\n M site/README.md\n M site/index.html\n M site/style.css\n M src/check.rs\n M src/eval.rs\n M src/http_app.c\n M src/http_app_tests.rs\n M src/lint.rs\n M src/main.rs\n M src/native.rs\n M src/runtime.c\n M src/stdlib.c\n M src/stdlib.rs\n M src/tests.rs\n?? artifacts/.DS_Store\n?? benchmarks/json_lookup.py\n?? benchmarks/results/json-lookup-2026-10-03.json\n?? examples/catalog_api/\n?? src/server_data_tests.rs\n",

@@ -11,7 +11,7 @@ python3 -m http.server 4173 --directory build/site
 ```
 
 Open `http://localhost:4173`. The builder refreshes the homepage's benchmark data
-from `benchmarks/results/local.json`, `pilot-trials.gate.json`, and the registered
+from `benchmarks/results/local.json`, `reuse-2026-12-30.json`, `pilot-trials.gate.json`, and the registered
 workflow experiment summaries/records; it checks all
 internal anchor targets. The checked-in page retains a snapshot for direct-file
 previews. Run `python3 scripts/build_site.py --sync` after changing benchmark evidence to
@@ -19,8 +19,18 @@ refresh both the checked-in homepage and README metric banner. Ordinary builds
 reject a stale README banner. Workflow totals are reconciled with every sealed
 registered trial before being advertised.
 
-The context/edit/check walkthrough is illustrative, not a browser-based Keel
-compiler. The chart uses the recorded measurements, including P50/P95 and the
+The deadline demo executes two small WebAssembly modules locally. The compiler
+builds them from `examples/counterexample.keel` and a temporary copy with the
+one-character fix. Both keep the same property. The browser checks three
+specific inputs. The CLI walkthrough shows abridged output separately.
+
+After changing the example or WebAssembly backend, run `make build` and
+`python3 scripts/site_demo.py --sync`. Review the example text and the
+walkthrough too. Without `--sync` the script checks the embedded bytes,
+both engines' verdicts, and all six WebAssembly results with Node.js.
+The source tab and example links use `master`. The platform tabs point to the published release.
+
+The chart uses the recorded measurements, including P50/P95 and the
 minimal binary sizes. Copy buttons fall back to selecting text when clipboard
 access is unavailable. Tabs support arrow keys, Home, and End. Motion respects
 `prefers-reduced-motion`.

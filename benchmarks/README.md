@@ -21,7 +21,8 @@ The default corpus has 2,500 independent declarations and over 10,000 source lin
 Repeated CLI measurements change a function body and invoke a **new process**, with
 warm OS caches. Separate `keel serve` measurements use a resident process and
 report exact-source cache hits separately from unique body edits that miss the
-whole-source cache. This does not claim declaration-level incrementality.
+whole-source cache. Check `final_stats` for the compiler's reuse policy and
+`reused_declarations` on versions that can reuse checks across snapshots.
 The first build has fresh
 outputs but uncontrolled OS caches: it is not labeled a cold-cache measurement.
 All languages use optimization level 2 and debug information; Rust overflow checks
@@ -41,6 +42,28 @@ latency). Hardware/load differences make cross-machine comparisons inappropriate
 unknown, and 0 only if every target is established. A compiler process failure
 always exits 1. The original cold-cache, declaration-incrementality, affected-test and
 agent-economic goals remain UNKNOWN unless separately established.
+
+## Compare focused feedback and integer list search
+
+To reproduce the [Blood comparison](../docs/blood-comparison.md), run from
+the repository root. The baseline is a source archive of the original commit.
+The two compilers are built separately.
+
+```sh
+mkdir -p target/feedback-base
+git archive 6f00378 | tar -xf - -C target/feedback-base
+cargo build --release --locked --manifest-path target/feedback-base/Cargo.toml --target-dir target/feedback-base/target
+cargo build --release --locked
+python3 benchmarks/feedback.py --before target/feedback-base/target/release/keel --repeats 11 --output target/feedback-local.json
+```
+
+The script interleaves old and new runs with a fixed seed. The test command
+runs one property under both engines and verifies the name, seed, case count
+and outcomes. A baseline file for `--since` is prepared outside the timed
+command. Native list searches include process startup and an independently
+calculated hit count. Resident checks use two batches per compiler in reversed
+order. Any process or evidence failure aborts the comparison. Choose a new
+output file for each run.
 
 ## Register and run agent trials
 
@@ -270,3 +293,23 @@ The runner uses the documented [Codex non-interactive JSON event interface](http
 with workspace-write sandboxing, ephemeral sessions, ignored user configuration and
 no approval escalation. Model selection is pinned by argument; backend identity and
 provider defaults are not independently attested.
+
+## Measure local reuse
+
+```sh
+cargo build --release --locked
+python3 benchmarks/reuse.py --output target/reuse.json
+```
+
+The [recorded run](results/reuse-2026-12-30.json) measures release Keel on
+200 independent functions and 200 properties, each with 100 cases per engine
+and seed 42. The harness uses a temporary cache, a new CLI process per sample
+and one fixed-width function body edit per round. Each round shuffles the four
+commands with a seeded PRNG. Edit zero starts with no cached objects or results.
+Keep it separate from the medians. The harness validates all reports and runs
+each executable outside the timed build. A failed command aborts the comparison.
+
+The warm native comparison includes relinking. The warm test comparison
+includes 199 historical passes and one freshly executed property. It measures
+development feedback for an isolated edit. Use a fresh full run for acceptance.
+No agents or competing languages participate. See the [analysis](../docs/blood-comparison.md#what-local-reuse-saves).

@@ -1,0 +1,53 @@
+struct User { id: Int, name: Text, scores: List<Int> }
+enum LookupError { Missing, Invalid(Text) }
+enum Lookup { Ok(User), Err(LookupError) }
+enum Score { Ok(Int), Err(LookupError) }
+
+fn choose<T>(first: Bool, left: take T, right: take T) -> T {
+    if first { return left }
+    return right
+}
+
+fn same<T>(left: read T, right: read T) -> Bool {
+    return left == right
+}
+
+fn find(id: Int) -> Lookup {
+    if id < 0 { return Lookup.Err(LookupError.Invalid(text.from_int(id))) }
+    if id == 0 { return Lookup.Err(LookupError.Missing()) }
+    return Lookup.Ok(User(id, text.concat("user", text.from_int(id)), [7, 12]))
+}
+
+fn score(id: Int) -> Score {
+    let user = find(id)?
+    return Score.Ok(list.at(User.scores(user), 0))
+}
+
+fn label(id: Int) -> Text {
+    match score(id) {
+        Ok(n) => { return text.from_int(n) }
+        Err(error) => {
+            match error {
+                Missing => { return "missing" }
+                Invalid(message) => { return text.clone(message) }
+            }
+        }
+    }
+}
+
+test "typed errors" {
+    assert label(4) == "7"
+    assert label(0) == "missing"
+    assert label(-12) == "-12"
+}
+
+test "generic ownership" {
+    let a = User(1, "Ana", [1, 2])
+    let b = choose(true, User.clone(a), User(2, "Mo", []))
+    assert same(a, b)
+    assert same(User.name(b), "Ana")
+    assert choose(false, 1, 2) == 2
+    assert User.id(b) == 1
+}
+
+fn main() {}

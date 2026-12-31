@@ -31,7 +31,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-hvcyyngx",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -51,7 +51,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9a-089c-78e2-b2c1-855407b871eb"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -215,7 +215,7 @@
         }
       }
     ],
-    "events_sha256": "d150312e32ec8f4d442034e7c8481fe4934aef157fba910464f836329c8994a1",
+    "events_sha256": "474fc8eae64f0b3bea1b15793e2f0138a51ad7c220cbd9eb02537b75bf3cf961",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -233,7 +233,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "5fb4796a62ef1be1454233549b0544bac4936206029e7bc94382c7e22d7c3902"
+    "publication_redactions": {
+      "original_record_sha256": "5fb4796a62ef1be1454233549b0544bac4936206029e7bc94382c7e22d7c3902",
+      "original_events_sha256": "d150312e32ec8f4d442034e7c8481fe4934aef157fba910464f836329c8994a1"
+    },
+    "integrity_sha256": "6e3bd37aed1a6563581a4ec49d0a6d96802e5d4d114b624a1f47ab88a34e7166"
   },
   {
     "trial_id": "clamp:0:existing_improved",
@@ -267,7 +271,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-11vn8usx",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -287,7 +291,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9a-864b-7ae0-bf5d-9595f3000ace"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -317,7 +321,7 @@
           "id": "item_1",
           "type": "command_execution",
           "command": "/bin/zsh -lc \"pwd; rg --files -g 'AGENTS.md' -g 'solution.c' -g 'tools.py' -g 'public*'\"",
-          "aggregated_output": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-11vn8usx\nsolution.c\ntools.py\npublic_tests.c\npublic_task.json\n",
+          "aggregated_output": "[temporary-workspace-------------------------------------------------------------]\nsolution.c\ntools.py\npublic_tests.c\npublic_task.json\n",
           "exit_code": 0,
           "status": "completed"
         }
@@ -351,7 +355,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-11vn8usx/solution.c",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -365,7 +369,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-11vn8usx/solution.c",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -435,7 +439,7 @@
         }
       }
     ],
-    "events_sha256": "8175ca018c236f016f5f396ab9aaf6f6a003e82b9b7b0bd9edada3723f2eee09",
+    "events_sha256": "8c830ba275330a0e65b2c271bd6859e4e386fed892db1dc6b36aad295134cb8f",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -453,7 +457,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "cf02c1a6933654b5e7c8a5a6630a33391ab0ec154d1b0bba94cb96fcd939808b"
+    "publication_redactions": {
+      "original_record_sha256": "cf02c1a6933654b5e7c8a5a6630a33391ab0ec154d1b0bba94cb96fcd939808b",
+      "original_events_sha256": "8175ca018c236f016f5f396ab9aaf6f6a003e82b9b7b0bd9edada3723f2eee09"
+    },
+    "integrity_sha256": "dc7363a9d59de3bda68e2e9630ccf72c70f899dd92cbfe5faebac9aaa4ebe625"
   },
   {
     "trial_id": "deadline:0:keel_text",
@@ -487,7 +495,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-lwk_u_7c",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -507,7 +515,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9a-e67f-7d00-add7-131e9931295e"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -537,7 +545,7 @@
           "id": "item_1",
           "type": "command_execution",
           "command": "/bin/zsh -lc 'pwd; rg --files -g AGENTS.md -g solution.keel -g public_tests.keel'",
-          "aggregated_output": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-lwk_u_7c\npublic_tests.keel\nsolution.keel\n",
+          "aggregated_output": "[temporary-workspace-------------------------------------------------------------]\npublic_tests.keel\nsolution.keel\n",
           "exit_code": 0,
           "status": "completed"
         }
@@ -571,7 +579,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-lwk_u_7c/solution.keel",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.keel",
               "kind": "update"
             }
           ],
@@ -585,7 +593,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-lwk_u_7c/solution.keel",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.keel",
               "kind": "update"
             }
           ],
@@ -655,7 +663,7 @@
         }
       }
     ],
-    "events_sha256": "2fbe12a101f27a0665ed8a38aec7dc1fdfbefa934773fa58b88916b4110c0a3b",
+    "events_sha256": "f6b20002c2c504956627e2eb83520b6fba61ea8afe515a50fe010dfaa617aca1",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -673,7 +681,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "541a2422314c1549cc8e7ad6b3a2fc2f57c4d64fd6ec5d19fa0e9cb506f4e6a7"
+    "publication_redactions": {
+      "original_record_sha256": "541a2422314c1549cc8e7ad6b3a2fc2f57c4d64fd6ec5d19fa0e9cb506f4e6a7",
+      "original_events_sha256": "2fbe12a101f27a0665ed8a38aec7dc1fdfbefa934773fa58b88916b4110c0a3b"
+    },
+    "integrity_sha256": "67c9d3fcf118dc39114763f1fb931cad619f9e699bc4a4bfe59bf9f743cb110d"
   },
   {
     "trial_id": "sum_inclusive:0:existing_conventional",
@@ -707,7 +719,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-2snvkeq8",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -727,7 +739,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9b-67f5-7301-bff7-780e099280a9"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -757,7 +769,7 @@
           "id": "item_1",
           "type": "command_execution",
           "command": "/bin/zsh -lc 'pwd; rg --files -g AGENTS.md -g solution.c -g public_tests.c'",
-          "aggregated_output": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-2snvkeq8\nsolution.c\npublic_tests.c\n",
+          "aggregated_output": "[temporary-workspace-------------------------------------------------------------]\nsolution.c\npublic_tests.c\n",
           "exit_code": 0,
           "status": "completed"
         }
@@ -791,7 +803,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-2snvkeq8/solution.c",
+              "path": "[temporary-workspace-------------------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -805,7 +817,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-2snvkeq8/solution.c",
+              "path": "[temporary-workspace-------------------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -853,7 +865,7 @@
         }
       }
     ],
-    "events_sha256": "b8281fcdff9f54f519d03bcb777281c0e01fb516484446ef0ce8a38d9bfd1f24",
+    "events_sha256": "c25dc58d207f45a7de1b76a37bf1896d622c86b1e4e5cbf9d4b4503b9309e986",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -871,7 +883,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "a8727c37c72d748dbfee387f26948b4bab015487a39608a5bb28e93cb7259cec"
+    "publication_redactions": {
+      "original_record_sha256": "a8727c37c72d748dbfee387f26948b4bab015487a39608a5bb28e93cb7259cec",
+      "original_events_sha256": "b8281fcdff9f54f519d03bcb777281c0e01fb516484446ef0ce8a38d9bfd1f24"
+    },
+    "integrity_sha256": "507847e894a5044bd0192741dc199c00d8f4d508cb2bf5615e710540d205bf45"
   },
   {
     "trial_id": "sum_inclusive:0:existing_improved",
@@ -905,7 +921,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-a47m9lwu",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -925,7 +941,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9b-c18f-70f0-a215-2e251e96759c"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -955,7 +971,7 @@
           "id": "item_1",
           "type": "command_execution",
           "command": "/bin/zsh -lc \"pwd && rg --files -g 'AGENTS.md' -g 'solution.c' -g 'tools.py' -g 'public_task.json'\"",
-          "aggregated_output": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-a47m9lwu\nsolution.c\ntools.py\npublic_task.json\n",
+          "aggregated_output": "[temporary-workspace-------------------------------------------------------------]\nsolution.c\ntools.py\npublic_task.json\n",
           "exit_code": 0,
           "status": "completed"
         }
@@ -989,7 +1005,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-a47m9lwu/solution.c",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -1003,7 +1019,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-a47m9lwu/solution.c",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -1095,7 +1111,7 @@
         }
       }
     ],
-    "events_sha256": "af5e184d085c379f18f7880402186015523ae72f6069db5b2025c142dd81b566",
+    "events_sha256": "a6844e0eaf92297a257f169ba0c1b4be380e8ae2d111ff5c7041e38d0ebac27a",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -1113,7 +1129,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "5769de7b506f83e1fa4050d4713b8e76118ed3a16e072d19d403ab48068cc77c"
+    "publication_redactions": {
+      "original_record_sha256": "5769de7b506f83e1fa4050d4713b8e76118ed3a16e072d19d403ab48068cc77c",
+      "original_events_sha256": "af5e184d085c379f18f7880402186015523ae72f6069db5b2025c142dd81b566"
+    },
+    "integrity_sha256": "1f829a487cdb0bd140e974ece727a2beceb7dd19cc37d5de4feef007009fc66f"
   },
   {
     "trial_id": "clamp:0:keel_text",
@@ -1147,7 +1167,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-n4gei99j",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -1167,7 +1187,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9c-40e5-7de1-8065-e12e4ed25321"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -1197,7 +1217,7 @@
           "id": "item_1",
           "type": "command_execution",
           "command": "/bin/zsh -lc 'pwd; rg --files -g AGENTS.md -g solution.keel -g public_tests.keel'",
-          "aggregated_output": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-n4gei99j\npublic_tests.keel\nsolution.keel\n",
+          "aggregated_output": "[temporary-workspace-------------------------------------------------------------]\npublic_tests.keel\nsolution.keel\n",
           "exit_code": 0,
           "status": "completed"
         }
@@ -1231,7 +1251,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-n4gei99j/solution.keel",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.keel",
               "kind": "update"
             }
           ],
@@ -1245,7 +1265,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-n4gei99j/solution.keel",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.keel",
               "kind": "update"
             }
           ],
@@ -1337,7 +1357,7 @@
         }
       }
     ],
-    "events_sha256": "7ac509ff3b74fbaad8601b1b804ccb86d404474061cd19361327573964d046b0",
+    "events_sha256": "5b0ec545de87633b66b23b720757fca515593650d3d0a339d922b36c0871c4ae",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -1355,7 +1375,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "2a9e022ae24495c7a9568d4c5d4ba06fa69ec663d5f5e8258d12ff304929cebb"
+    "publication_redactions": {
+      "original_record_sha256": "2a9e022ae24495c7a9568d4c5d4ba06fa69ec663d5f5e8258d12ff304929cebb",
+      "original_events_sha256": "7ac509ff3b74fbaad8601b1b804ccb86d404474061cd19361327573964d046b0"
+    },
+    "integrity_sha256": "2e5099204a4afc5336e04de20665b9532832fb45910292cf802bfef6f188b716"
   },
   {
     "trial_id": "sum_inclusive:0:keel_protocol",
@@ -1389,7 +1413,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-ekh34xb3",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -1409,7 +1433,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9c-9030-7da2-bc3c-d9383393db4a"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -1439,7 +1463,7 @@
           "id": "item_1",
           "type": "command_execution",
           "command": "/bin/zsh -lc \"pwd; rg --files -g 'AGENTS.md' -g 'solution.keel' -g 'public_tests.keel'; ./keel inspect solution.keel --symbol sum_to --json\"",
-          "aggregated_output": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-ekh34xb3\npublic_tests.keel\nsolution.keel\n{\n  \"functions\": [\n    {\n      \"callers\": [],\n      \"contracts\": {\n        \"assurance\": \"ENFORCED when executed\",\n        \"ensures\": 0,\n        \"requires\": 0\n      },\n      \"dependencies\": [],\n      \"effects\": [],\n      \"name\": \"sum_to\",\n      \"parameters\": [\n        {\n          \"mode\": \"Value\",\n          \"name\": \"n\",\n          \"ty\": \"Int\"\n        }\n      ],\n      \"public\": true,\n      \"result\": \"Int\",\n      \"source\": \"pub fn sum_to(n: Int) -> Int {\\n    var i = 0\\n    var total = 0\\n    while i < n {\\n        total = total + i\\n        i = i + 1\\n    }\\n    return total\\n}\",\n      \"target\": \"fn:sum_to\"\n    }\n  ],\n  \"holes\": [],\n  \"incomplete\": false,\n  \"resource_behavior\": {\n    \"allocation\": \"Text clone, concat, conversion, response, and body allocate; transitive costs not analyzed\",\n    \"deep_copies\": \"only explicit library operations\",\n    \"external_behavior\": \"HTTP adapter is trusted native code\"\n  },\n  \"revision\": \"rbb276521e449d774\",\n  \"source_character_budget\": 12000,\n  \"tests\": []\n}\n",
+          "aggregated_output": "[temporary-workspace-------------------------------------------------------------]\npublic_tests.keel\nsolution.keel\n{\n  \"functions\": [\n    {\n      \"callers\": [],\n      \"contracts\": {\n        \"assurance\": \"ENFORCED when executed\",\n        \"ensures\": 0,\n        \"requires\": 0\n      },\n      \"dependencies\": [],\n      \"effects\": [],\n      \"name\": \"sum_to\",\n      \"parameters\": [\n        {\n          \"mode\": \"Value\",\n          \"name\": \"n\",\n          \"ty\": \"Int\"\n        }\n      ],\n      \"public\": true,\n      \"result\": \"Int\",\n      \"source\": \"pub fn sum_to(n: Int) -> Int {\\n    var i = 0\\n    var total = 0\\n    while i < n {\\n        total = total + i\\n        i = i + 1\\n    }\\n    return total\\n}\",\n      \"target\": \"fn:sum_to\"\n    }\n  ],\n  \"holes\": [],\n  \"incomplete\": false,\n  \"resource_behavior\": {\n    \"allocation\": \"Text clone, concat, conversion, response, and body allocate; transitive costs not analyzed\",\n    \"deep_copies\": \"only explicit library operations\",\n    \"external_behavior\": \"HTTP adapter is trusted native code\"\n  },\n  \"revision\": \"rbb276521e449d774\",\n  \"source_character_budget\": 12000,\n  \"tests\": []\n}\n",
           "exit_code": 0,
           "status": "completed"
         }
@@ -1507,7 +1531,7 @@
         }
       }
     ],
-    "events_sha256": "4673af16dfba29d03f5729e62b0eb4687bd3b97cc0e90b498c0bbb36a24c3e1d",
+    "events_sha256": "8a42b24f549480c2852254abed68843660ca84b1267bfcdaef3e87a501ad1f72",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -1525,7 +1549,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "9142702358a383222ae4212552640cbb5960d692e5ac4995b3c03e4f8c5674e5"
+    "publication_redactions": {
+      "original_record_sha256": "9142702358a383222ae4212552640cbb5960d692e5ac4995b3c03e4f8c5674e5",
+      "original_events_sha256": "4673af16dfba29d03f5729e62b0eb4687bd3b97cc0e90b498c0bbb36a24c3e1d"
+    },
+    "integrity_sha256": "62c7fc25458309ccfe7dfebfe70f322abf0354a99b2ef02373c9593b13608ff7"
   },
   {
     "trial_id": "deadline:0:keel_protocol",
@@ -1559,7 +1587,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-2rz7nosk",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -1579,7 +1607,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9c-f179-7bc2-9a88-1fd877cacf8b"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -1743,7 +1771,7 @@
         }
       }
     ],
-    "events_sha256": "8451f3bd8caa1c6b8814d43811c7761663415a99f226171be4addfce20c6327a",
+    "events_sha256": "c8aa3603924f32a525f397ad11903465da50d134ca85a19b35a4888fca11948d",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -1761,7 +1789,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "b2fc2fa00de78cab906e33cfe3d7398dedf1cfe3a66b9784014013447ac3b6ef"
+    "publication_redactions": {
+      "original_record_sha256": "b2fc2fa00de78cab906e33cfe3d7398dedf1cfe3a66b9784014013447ac3b6ef",
+      "original_events_sha256": "8451f3bd8caa1c6b8814d43811c7761663415a99f226171be4addfce20c6327a"
+    },
+    "integrity_sha256": "637e1a8edaad4ae1ece99410462b2e28b58488ca1c256e2adf9da3ce360953c4"
   },
   {
     "trial_id": "clamp:0:existing_conventional",
@@ -1795,7 +1827,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-kka1brok",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -1815,7 +1847,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9d-4646-7522-ba97-c74d6272ea15"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -1845,7 +1877,7 @@
           "id": "item_1",
           "type": "command_execution",
           "command": "/bin/zsh -lc \"pwd; rg --files -g 'AGENTS.md' -g 'solution.c' -g 'public_tests.c'\"",
-          "aggregated_output": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-kka1brok\nsolution.c\npublic_tests.c\n",
+          "aggregated_output": "[temporary-workspace-------------------------------------------------------------]\nsolution.c\npublic_tests.c\n",
           "exit_code": 0,
           "status": "completed"
         }
@@ -1879,7 +1911,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-kka1brok/solution.c",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -1893,7 +1925,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-kka1brok/solution.c",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -1941,7 +1973,7 @@
         }
       }
     ],
-    "events_sha256": "8fcfeff29c0f1dee203d2d5a8ca7cf779dc3e47c79ab8a95664aba30cd9e0554",
+    "events_sha256": "e4e26f2c7efe9132ebc7d4cf76990ebf4707b4721d45a6ac5c974b286b18748b",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -1959,7 +1991,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "7f3f79198338aba0656fa4e44d696afa7a99b0c941e0627602f44e8012c142f3"
+    "publication_redactions": {
+      "original_record_sha256": "7f3f79198338aba0656fa4e44d696afa7a99b0c941e0627602f44e8012c142f3",
+      "original_events_sha256": "8fcfeff29c0f1dee203d2d5a8ca7cf779dc3e47c79ab8a95664aba30cd9e0554"
+    },
+    "integrity_sha256": "144b37a82827fea5471e92edfff7168f2d973fdf8a5d2b1704725e5f972d2b16"
   },
   {
     "trial_id": "deadline:0:existing_conventional",
@@ -1993,7 +2029,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-6ma_cjfj",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -2013,7 +2049,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9d-986c-72b1-9d2d-8220239beb65"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -2043,7 +2079,7 @@
           "id": "item_1",
           "type": "command_execution",
           "command": "/bin/zsh -lc \"pwd; rg --files -g 'AGENTS.md' -g 'solution.c' -g 'public_tests.c'\"",
-          "aggregated_output": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-6ma_cjfj\nsolution.c\npublic_tests.c\n",
+          "aggregated_output": "[temporary-workspace-------------------------------------------------------------]\nsolution.c\npublic_tests.c\n",
           "exit_code": 0,
           "status": "completed"
         }
@@ -2077,7 +2113,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-6ma_cjfj/solution.c",
+              "path": "[temporary-workspace-------------------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -2091,7 +2127,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-6ma_cjfj/solution.c",
+              "path": "[temporary-workspace-------------------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -2139,7 +2175,7 @@
         }
       }
     ],
-    "events_sha256": "3891a54da881cac72d4eeabdacef505dc635f57aabd789a536427ca7ddf270fe",
+    "events_sha256": "e20dd32fbaca6c17b23598bf3f97ec27a602ba82c42d64ce88282e77016edb49",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -2157,7 +2193,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "3dab72f9f4aef3a46130dc6dfc7cd12d1fea2362c454c4371a8e21179d96352c"
+    "publication_redactions": {
+      "original_record_sha256": "3dab72f9f4aef3a46130dc6dfc7cd12d1fea2362c454c4371a8e21179d96352c",
+      "original_events_sha256": "3891a54da881cac72d4eeabdacef505dc635f57aabd789a536427ca7ddf270fe"
+    },
+    "integrity_sha256": "e13f2ca6c6254b7439a24c7ff8d8ab01757af56b1642fa14febe8ad282e1bb61"
   },
   {
     "trial_id": "deadline:0:existing_improved",
@@ -2191,7 +2231,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-lyqs_kzy",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -2211,7 +2251,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9d-f4e4-7e63-b051-1ab06c0619a6"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -2275,7 +2315,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-lyqs_kzy/solution.c",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -2289,7 +2329,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-lyqs_kzy/solution.c",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.c",
               "kind": "update"
             }
           ],
@@ -2359,7 +2399,7 @@
         }
       }
     ],
-    "events_sha256": "3015d437523a1ec3cac802aa7fdad521b8a92d27d1f1815f87f96527682c9725",
+    "events_sha256": "844b6637f006faf2dd2cbee659f7ef80489e5abe9e9d18c97d3d8418a112013e",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -2377,7 +2417,11 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "189d492cc5b17d038acc623c88b523e42b973e8748b333fda934ab8d0d185a87"
+    "publication_redactions": {
+      "original_record_sha256": "189d492cc5b17d038acc623c88b523e42b973e8748b333fda934ab8d0d185a87",
+      "original_events_sha256": "3015d437523a1ec3cac802aa7fdad521b8a92d27d1f1815f87f96527682c9725"
+    },
+    "integrity_sha256": "3971336e1cb7a71cd5a1346a7ab2e7364785d09af642c7054203c6fa60c8157e"
   },
   {
     "trial_id": "sum_inclusive:0:keel_text",
@@ -2411,7 +2455,7 @@
       "workspace-write",
       "--skip-git-repo-check",
       "-C",
-      "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-_2vcdysk",
+      "[temporary-workspace-----------------------------------------------------]",
       "--model",
       "gpt-6-astra",
       "-c",
@@ -2431,7 +2475,7 @@
     "events": [
       {
         "type": "thread.started",
-        "thread_id": "01a0ff9e-47c8-7033-9154-be1dfddf7eb1"
+        "thread_id": "[session---------------------------]"
       },
       {
         "type": "turn.started"
@@ -2461,7 +2505,7 @@
           "id": "item_1",
           "type": "command_execution",
           "command": "/bin/zsh -lc 'pwd; rg --files -g AGENTS.md -g solution.keel -g public_tests.keel'",
-          "aggregated_output": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-_2vcdysk\npublic_tests.keel\nsolution.keel\n",
+          "aggregated_output": "[temporary-workspace-------------------------------------------------------------]\npublic_tests.keel\nsolution.keel\n",
           "exit_code": 0,
           "status": "completed"
         }
@@ -2495,7 +2539,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-_2vcdysk/solution.keel",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.keel",
               "kind": "update"
             }
           ],
@@ -2509,7 +2553,7 @@
           "type": "file_change",
           "changes": [
             {
-              "path": "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-agent-pilot-_2vcdysk/solution.keel",
+              "path": "[temporary-workspace-----------------------------------------------------]/solution.keel",
               "kind": "update"
             }
           ],
@@ -2579,7 +2623,7 @@
         }
       }
     ],
-    "events_sha256": "a710fd555af6ae9a2ba42b32388d64c0900109681e55741be07aefdecd98b2c5",
+    "events_sha256": "e809ab165114646106936ec32eaed988cbb7cc100c004396521ad6ef34d1d892",
     "condition_isolation_verified": false,
     "compiler_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218",
     "environment": {
@@ -2597,6 +2641,10 @@
       "Total-token budget is evaluated after the turn; over-budget repairs are rejected.",
       "Model selection is pinned by CLI argument; backend identity is not independently attested."
     ],
-    "integrity_sha256": "fccfda92eeee6158c7fba15d41f7b5dc2000b8c85e666748d91eb7c61b8e901f"
+    "publication_redactions": {
+      "original_record_sha256": "fccfda92eeee6158c7fba15d41f7b5dc2000b8c85e666748d91eb7c61b8e901f",
+      "original_events_sha256": "a710fd555af6ae9a2ba42b32388d64c0900109681e55741be07aefdecd98b2c5"
+    },
+    "integrity_sha256": "085db4e295787c8dee5084897f0517699ec3e619dbf228bd1803696a07e82d60"
   }
 ]
