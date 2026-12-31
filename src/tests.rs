@@ -571,3 +571,17 @@ test "bounded" {var i=0 while i<200 { i=i+1 } assert i==200}
     assert_eq!(r["tests"][0]["trace"]["omitted"], 73);
     assert_eq!(r["tests"][0]["trace"]["truncated"], true);
 }
+
+#[test]
+fn toolchain_probe_reads_the_exact_version_after_terminal_decoration() {
+    let version = env!("CARGO_PKG_VERSION");
+    let plain = format!("keel {version}\n");
+    let rendered = format!(" KEEL // --------------------------------\n{plain}");
+    assert!(version_matches(plain.as_bytes(), version));
+    assert!(version_matches(rendered.as_bytes(), version));
+    assert!(!version_matches(rendered.as_bytes(), "0.0.0"));
+    assert!(!version_matches(
+        format!("{rendered}other\n").as_bytes(),
+        version
+    ));
+}

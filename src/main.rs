@@ -984,6 +984,14 @@ fn usage() {
         "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel [+MAJOR.MINOR.PATCH] COMMAND (local KEEL_TOOLCHAINS)\n  keel init DIRECTORY [--json]\n  keel bench PROJECT [--samples N] [--max-median-us N] [--json]\n  keel verify PROJECT [--workspace] [--summary] [--json]\n  keel lock PROJECT [--json]\n  keel pkg list|info|why|search|add|remove|update|fetch [--project DIR] [--dry-run]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--profile] [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [--profile] [--target native|wasm] [-o BINARY] [--emit-c FILE] [--incremental] [--json]\n  keel run FILE_OR_PROJECT [--profile] [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--list | --summary] [--profile] [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace] [--incremental] [--reuse-tests]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent search QUERY [--json]\n  keel agent context [FILE_OR_PROJECT] [--compact] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol|packages [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
     );
 }
+// Terminal output can include a heading even when color is disabled.
+fn version_matches(output: &[u8], version: &str) -> bool {
+    std::str::from_utf8(output)
+        .ok()
+        .and_then(|s| s.trim_end().lines().last())
+        .is_some_and(|line| line.trim() == format!("keel {version}"))
+}
+
 // Only an explicit CLI selector can switch compilers. Project files can
 // require a version, but cannot choose a program to execute.
 fn select_toolchain(args: &mut Vec<String>) -> Result<Option<i32>> {
@@ -1012,9 +1020,7 @@ fn select_toolchain(args: &mut Vec<String>) -> Result<Option<i32>> {
         .arg("--version")
         .output()
         .map_err(|e| format!("local Keel {version} unavailable: {e}"))?;
-    if !probe.status.success()
-        || String::from_utf8_lossy(&probe.stdout).trim() != format!("keel {version}")
-    {
+    if !probe.status.success() || !version_matches(&probe.stdout, version) {
         return Err(format!("toolchain_mismatch: expected local Keel {version}"));
     }
     let status = Command::new(exe)
