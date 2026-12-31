@@ -59,7 +59,7 @@ fn standard_library_under_sanitizers() {
     sanitized_suite(STANDARD);
 }
 
-pub(super) fn sanitized_suite(source: &str) {
+pub(crate) fn sanitized_suite(source: &str) {
     let (program, analysis) = checked(source).unwrap();
     let temp = Temp::new().unwrap();
     let cpath = temp.0.join("std.c");
@@ -89,6 +89,19 @@ pub(super) fn sanitized_suite(source: &str) {
     // ASan reserves shadow address space beyond ordinary worker limits.
     limits.memory_mib = 0;
     for i in 0..program.tests.len() {
+        if !program.tests[i].inputs.is_empty() {
+            let result = generate::run(
+                source,
+                &program,
+                i,
+                &limits,
+                Instant::now() + Duration::from_secs(10),
+                Some(&binary),
+            )
+            .unwrap();
+            assert_eq!(result["status"], "TESTED", "{result}");
+            continue;
+        }
         let (status, error) = run_worker(&binary, i, &limits, None).unwrap();
         assert_eq!(status, "TESTED", "{error:?}");
     }

@@ -6,6 +6,7 @@ mod cli;
 mod eval;
 mod files;
 mod format;
+mod generate;
 mod impact;
 mod lint;
 mod native;
@@ -189,6 +190,8 @@ struct TestOptions {
     timeout_ms: u64,
     replay: Option<i64>,
     trace: bool,
+    input: Option<Value>,
+    explicit_cases: bool,
     shrink: bool,
     memory_mib: u64,
     budget_ms: u64,
@@ -199,15 +202,26 @@ fn run_worker(
     options: &TestOptions,
     value: Option<i64>,
 ) -> Result<(String, Option<Value>)> {
+    let arg = value
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "auto".into());
+    worker(binary, index, options, arg.as_ref(), false)
+}
+fn worker(
+    binary: &Path,
+    index: usize,
+    options: &TestOptions,
+    arg: &std::ffi::OsStr,
+    structured: bool,
+) -> Result<(String, Option<Value>)> {
     let mut command = Command::new(binary);
-    command.args([
-        index.to_string(),
-        options.seed.to_string(),
-        options.cases.to_string(),
-        value
-            .map(|v| v.to_string())
-            .unwrap_or_else(|| "auto".into()),
-    ]);
+    command
+        .args([
+            index.to_string(),
+            options.seed.to_string(),
+            options.cases.to_string(),
+        ])
+        .arg(arg);
     let output = process::capture(&mut command, options.timeout_ms, options.memory_mib)?;
     if output.timed_out {
         return Ok((
@@ -216,7 +230,15 @@ fn run_worker(
         ));
     }
     if output.status.success() {
-        return Ok(("TESTED".into(), None));
+        let info = if structured {
+            Some(
+                serde_json::from_str(output.stderr.trim())
+                    .map_err(|_| "invalid structured test evidence")?,
+            )
+        } else {
+            None
+        };
+        return Ok(("TESTED".into(), info));
     }
     let failure = output.stderr
                 .lines()
@@ -272,6 +294,17 @@ fn run_tests(
     for (index, test) in program.tests.iter().enumerate() {
         if Instant::now() >= deadline {
             results.push(json!({"name":test.name,"status":"UNKNOWN","cases":0,"failure":{"kind":"suite_execution_limit","budget_ms":options.budget_ms}}));
+            continue;
+        }
+        if !test.inputs.is_empty() {
+            results.push(generate::run(
+                source,
+                program,
+                index,
+                options,
+                deadline,
+                Some(&binary),
+            )?);
             continue;
         }
         let mut bounded = options.clone();
@@ -405,6 +438,13 @@ fn test_engine(
     let (program, analysis) = selection
         .as_ref()
         .map_or((program, analysis), |s| (&s.program, &s.analysis));
+    if options.input.is_some()
+        && (options.replay.is_some()
+            || program.tests.len() != 1
+            || program.tests[0].inputs.is_empty())
+    {
+        return Err("--input needs exactly one structured property or model and cannot combine with --value".into());
+    }
     let engine = option(args, "--engine")?;
     let engine = engine
         .as_deref()
@@ -438,9 +478,18 @@ fn test_engine(
                 }
                 let same = native["name"] == reference["name"]
                     && native["status"] == reference["status"]
-                    && ["kind", "offset", "has_value", "value", "comparison"]
-                        .iter()
-                        .all(|field| native["failure"][field] == reference["failure"][field]);
+                    && native["model"] == reference["model"]
+                    && [
+                        "kind",
+                        "offset",
+                        "has_value",
+                        "value",
+                        "comparison",
+                        "input",
+                        "missing",
+                    ]
+                    .iter()
+                    .all(|field| native["failure"][field] == reference["failure"][field]);
                 if !same {
                     mismatches
                         .push(json!({"test":native["name"],"native":native,"reference":reference}));
@@ -490,6 +539,10 @@ fn test_options(args: &[String]) -> Result<TestOptions> {
         timeout_ms: numeric(args, "--timeout-ms", 2000)?,
         replay: option(args, "--value")?
             .map(|v| v.parse().map_err(|_| "invalid --value".to_string()))
+            .transpose()?,
+        explicit_cases: args.iter().any(|a| a == "--cases"),
+        input: option(args, "--input")?
+            .map(|s| serde_json::from_str(&s).map_err(|e| format!("invalid --input JSON: {e}")))
             .transpose()?,
         trace: args.iter().any(|arg| arg == "--trace"),
         shrink: !args.iter().any(|a| a == "--no-shrink"),
@@ -751,7 +804,7 @@ fn review(source: &str, program: &Program, args: &[String]) -> Result<Value> {
 }
 fn usage() {
     terminal::document(
-        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N] [--trace]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
+        "Keel — experimental native language\n\nProject paths default to the current directory. Use keel help COMMAND for examples.\nColor: KEEL_COLOR=auto|always|never or NO_COLOR=1. Animation: KEEL_PROGRESS=off.\n\nGetting started:\n  keel init DIRECTORY [--json]\n  keel doctor [--json]\n  keel --version\n\nDevelopment (FILE_OR_PROJECT is a .keel file, project directory, or keel.json):\n  keel check FILE_OR_PROJECT [--json]\n  keel fmt FILE_OR_PROJECT [--check] [--json]\n  keel lint FILE_OR_PROJECT [--deny-warnings] [--json]\n  keel build FILE_OR_PROJECT [-o BINARY] [--emit-c FILE] [--json]\n  keel run FILE_OR_PROJECT [--policy POLICY.json | --allow-net=127.0.0.1:PORT --allow-stdout]\n  keel test FILE_OR_PROJECT [--engine native|reference|both]\n                 [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N | --input JSON] [--trace]\n                 [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink] [--json]\n\nAgent tooling and offline documentation:\n  keel agent context [FILE_OR_PROJECT] [--symbol NAME] [--max-chars N] [--json]\n  keel agent spec language|collections|stdlib|protocol [--json]\n  keel agent commands [--json]\n  keel api BUILTIN [--json]\n  keel inspect FILE_OR_PROJECT [--symbol NAME] [--max-chars N] [--json]\n  keel edit FILE_OR_PROJECT --request EDIT.json [--json]\n  keel review FILE_OR_PROJECT --against BASELINE [--json]\n  keel explain FILE_OR_PROJECT --offset N [--json]\n  keel serve [--max-cache-mib N]\n\nBuilds reject holes. Tests reaching holes are BLOCKED. No network authority is granted by an effects declaration.",
     );
 }
 fn execute() -> Result<i32> {
@@ -818,6 +871,13 @@ fn execute() -> Result<i32> {
             return Err("usage: keel api BUILTIN [--json]".into());
         }
         let name = &args[1];
+        if name == "test.reach" {
+            report(
+                &json!({"name":name,"parameters":[["declared Text literal","Read"]],"result":"Unit","test_only":true,"requires":"model with reaches targets","trusted_host_adapter":false}),
+                args.iter().any(|a| a == "--json"),
+            );
+            return Ok(0);
+        }
         if name == "parallel.map"
             || name == "http.serve"
             || name == "http.serve_app"

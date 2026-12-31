@@ -121,6 +121,23 @@ failure terminates with a structured diagnostic. Bounds diagnostics identify
 the failing call's source offset.
 
 The implemented subset does not yet include generic lists, recursive records,
-list-valued property generators/shrinkers, general structured tasks/channels, or capability simulation.
+general structured tasks/channels or distributed simulation.
+
+Properties can combine generators, as in
+`property "size" (xs in gen.list(min: -2, max: 2, length: 8), flag in gen.bool()) { assert list.len(xs) <= 8 }`.
+The list length ranges from zero through the specified maximum. For a declared
+`struct Point { x: Int, y: Int }` use
+`gen.record(Point, gen.int(min: 0, max: 9), gen.int(min: 0, max: 9))`.
+Supply one generator per field in declaration order. Use `--value N` for a
+single Int property. For all other domains pass the failure's `replay.input`
+as a JSON object using `--input` with an exact `--filter`.
+
+Use `model` in place of `property` to enumerate every input in a small finite
+domain. For operation sequences check invariants after each step. Declare
+required states with `reaches("full")` after the input list and call
+`test.reach("full")` when the state occurs. Missing targets fail a completed
+search. Resource limits or a case cap below the full count give UNKNOWN.
+One replay checks only that input. A complete bounded run is TESTED.
+
 Scoped pure integer `parallel.map` and recoverable text results are implemented;
 see the [standard-library guide](stdlib.md) (`keel agent spec stdlib`).

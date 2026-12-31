@@ -93,6 +93,22 @@ and read captured output with `test.stdout()`. Queue a transport failure with
 unused requests fail the test. See `keel agent spec stdlib` for request matching.
 Real processes and listeners are unavailable in tests.
 
+Properties can combine generators, as in
+`property "size" (xs in gen.list(min: -2, max: 2, length: 8), flag in gen.bool()) { assert list.len(xs) <= 8 }`.
+The list length ranges from zero through the specified maximum. For a declared
+`struct Point { x: Int, y: Int }` use
+`gen.record(Point, gen.int(min: 0, max: 9), gen.int(min: 0, max: 9))`.
+Supply one generator per field in declaration order. Use `--value N` for a
+single Int property. For all other domains pass the failure's `replay.input`
+as a JSON object using `--input` with an exact `--filter`.
+
+Use `model` in place of `property` to enumerate every input in a small finite
+domain. For operation sequences check invariants after each step. Declare
+required states with `reaches("full")` after the input list and call
+`test.reach("full")` when the state occurs. Missing targets fail a completed
+search. Resource limits or a case cap below the full count give UNKNOWN.
+One replay checks only that input. A complete bounded run is TESTED.
+
 For deadline tests, `test "expiry" with clock(99) { test.advance_clock(1) assert clock.millis() == 100 }` supplies simulated time to the test and its callees. A property can add the same clause after the generator. Each case starts fresh. Only the test body can advance time. Functions still declare `clock.read`.
 
 `requires` and `ensures` are pure Boolean runtime checks; `result` denotes the return value. They are ENFORCED when executed, never PROVEN. Specifications should be independent of the implementation being tested. Invalid external input should use typed errors where available.

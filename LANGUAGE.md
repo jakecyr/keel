@@ -207,7 +207,39 @@ and read captured output with `test.stdout()`. Queue a transport failure with
 unused requests fail the test. See `keel agent spec stdlib` for request matching.
 Real processes and listeners are unavailable in tests.
 
-Properties currently support one bounded integer generator. Seeds and budgets
+Properties can combine generators, as in
+`property "size" (xs in gen.list(min: -2, max: 2, length: 8), flag in gen.bool()) { assert list.len(xs) <= 8 }`.
+The list length ranges from zero through the specified maximum. For a declared
+`struct Point { x: Int, y: Int }` use
+`gen.record(Point, gen.int(min: 0, max: 9), gen.int(min: 0, max: 9))`.
+Supply one generator per field in declaration order. Use `--value N` for a
+single Int property. For all other domains pass the failure's `replay.input`
+as a JSON object using `--input` with an exact `--filter`.
+
+Use `model` in place of `property` to enumerate every input in a small finite
+domain. For operation sequences check invariants after each step. Declare
+required states with `reaches("full")` after the input list and call
+`test.reach("full")` when the state occurs. Missing targets fail a completed
+search. Resource limits or a case cap below the full count give UNKNOWN.
+One replay checks only that input. A complete bounded run is TESTED.
+
+```keel
+model "light switch" (toggles in gen.list(min: 0, max: 1, length: 4)) reaches("lit") {
+    var light = false
+    var presses = 0
+    for toggle in toggles {
+        if toggle == 1 {
+            light = !light
+            presses = presses + 1
+        }
+        assert light == (presses % 2 == 1)
+        if light { test.reach("lit") }
+    }
+}
+```
+
+See [model.keel](examples/model.keel) for a record property and queue.
+Seeds and budgets
 are explicit; failures may be shrunk and replayed. Independent specifications
 and approved acceptance assertions must not be weakened to pass a change.
 

@@ -63,6 +63,28 @@ impl Val {
             Self::Data(..) | Self::Unit => Value::Null,
         }
     }
+    fn from_input(domain: &crate::generate::Domain, v: &Value) -> Val {
+        use crate::generate::Domain;
+        match domain {
+            Domain::Int(..) => Val::Int(v.as_i64().unwrap()),
+            Domain::Bool => Val::Bool(v.as_bool().unwrap()),
+            Domain::List(..) => Val::List(
+                v.as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|i| i.as_i64().unwrap())
+                    .collect(),
+            ),
+            Domain::Record(id, fields) => Val::Data(
+                *id,
+                0,
+                fields
+                    .iter()
+                    .map(|(n, d)| Self::from_input(d, &v[n]))
+                    .collect(),
+            ),
+        }
+    }
     fn integer(&self) -> EResult<i64> {
         match self {
             Self::Int(v) => Ok(*v),
@@ -127,6 +149,8 @@ struct Evaluator<'a> {
     trace: Option<Trace>,
     comparison: Option<Value>,
     result_type: Type,
+    targets: &'a [String],
+    reached: u64,
 }
 impl Evaluator<'_> {
     fn event(&mut self, at: usize, event: &str, detail: &str) {
@@ -514,6 +538,14 @@ impl Evaluator<'_> {
         env: &mut Env,
         at: usize,
     ) -> EResult<Val> {
+        if name == "test.reach" {
+            let ExprKind::Text(label) = &args[0].kind else {
+                unreachable!()
+            };
+            let bit = self.targets.iter().position(|s| s == label).unwrap();
+            self.reached |= 1 << bit;
+            return Ok(Val::Unit);
+        }
         if name == "hole" {
             return Err(Fault {
                 kind: "hole_reached",
@@ -784,14 +816,15 @@ pub fn run_case(
     value: Option<i64>,
     timeout_ms: u64,
 ) -> Result<(), Value> {
-    execute_case(program, index, value, timeout_ms, false).map(|_| ())
+    execute_case(program, index, value, timeout_ms, false, None).map(|_| ())
 }
-fn execute_case(
+pub(super) fn execute_case(
     program: &Program,
     index: usize,
     value: Option<i64>,
     timeout_ms: u64,
     trace: bool,
+    input: Option<(&Value, &mut u64)>,
 ) -> Result<Option<Value>, Value> {
     let Some(test) = program.tests.get(index) else {
         return Err(json!({"kind":"reference_test_index","status":"FAILED","offset":0}));
@@ -809,6 +842,8 @@ fn execute_case(
         trace: trace.then(Trace::default),
         comparison: None,
         result_type: Type::Unit,
+        targets: &test.targets,
+        reached: 0,
     };
     let mut env = Env::new();
     if let Some((name, min, max)) = &test.generator {
@@ -819,9 +854,17 @@ fn execute_case(
         };
         env.insert(name.clone(), cell(Val::Int(value)));
     }
+    if let Some((v, _)) = &input {
+        for (n, d) in &test.inputs {
+            env.insert(n.clone(), cell(Val::from_input(d, &v[n])));
+        }
+    }
     let outcome = evaluator
         .block(&test.body, &mut env)
         .and_then(|_| evaluator.host.finish());
+    if let Some((_, reached)) = input {
+        *reached |= evaluator.reached;
+    }
     match outcome {
         Ok(()) => Ok(evaluator.trace.map(|t| t.report(value))),
         Err(e) => {
@@ -838,7 +881,7 @@ fn execute_case(
     }
 }
 
-fn generated(seed: &mut u64, index: usize, min: i64, max: i64) -> i64 {
+pub(super) fn generated(seed: &mut u64, index: usize, min: i64, max: i64) -> i64 {
     if index == 0 {
         return min;
     }
@@ -874,6 +917,12 @@ pub fn run_tests(
     let deadline = Instant::now() + Duration::from_millis(options.budget_ms);
     let mut tests = Vec::new();
     for (index, test) in program.tests.iter().enumerate() {
+        if !test.inputs.is_empty() {
+            tests.push(crate::generate::run(
+                source, program, index, options, deadline, None,
+            )?);
+            continue;
+        }
         if let (Some(value), Some((_, min, max))) = (options.replay, &test.generator)
             && (value < *min || value > *max)
         {
@@ -908,7 +957,7 @@ pub fn run_tests(
                 .saturating_duration_since(Instant::now())
                 .as_millis()
                 .max(1) as u64;
-            match execute_case(program, index, value, timeout, options.trace) {
+            match execute_case(program, index, value, timeout, options.trace, None) {
                 Ok(events) => trace = events,
                 Err(error) => {
                     failure = Some(error);
@@ -959,9 +1008,14 @@ pub fn run_tests(
                             .as_millis()
                             .max(1) as u64,
                     );
-                    if let Err(error) =
-                        execute_case(program, index, Some(candidate), timeout, options.trace)
-                        && error["status"] == "FAILED"
+                    if let Err(error) = execute_case(
+                        program,
+                        index,
+                        Some(candidate),
+                        timeout,
+                        options.trace,
+                        None,
+                    ) && error["status"] == "FAILED"
                         && error["kind"] == kind
                         && error["offset"] == offset
                     {
@@ -1032,6 +1086,8 @@ mod tests {
             timeout_ms: 2000,
             replay: None,
             trace: false,
+            input: None,
+            explicit_cases: false,
             shrink: true,
             memory_mib: 256,
             budget_ms: 30000,

@@ -271,6 +271,7 @@ pub fn check(source: &str, program: &Program, previous: Option<Previous<'_>>) ->
         result: Type::Unit,
         in_contract: false,
         in_test: false,
+        targets: &[],
         reads: BTreeSet::new(),
         edits: BTreeSet::new(),
     };
@@ -367,6 +368,20 @@ pub fn check(source: &str, program: &Program, previous: Option<Previous<'_>>) ->
         }
         c.result = Type::Unit;
         let mut env = Env::new();
+        c.targets = &test.targets;
+        for (name, domain) in &test.inputs {
+            c.bind(
+                &mut env,
+                name,
+                Binding {
+                    ty: domain.ty(),
+                    mutable: false,
+                    borrowed: false,
+                    moved: false,
+                },
+                test.at,
+            )?;
+        }
         if let Some((name, _, _)) = &test.generator {
             c.bind(
                 &mut env,
@@ -394,6 +409,7 @@ struct Checker<'a> {
     result: Type,
     in_contract: bool,
     in_test: bool,
+    targets: &'a [String],
     reads: BTreeSet<String>,
     edits: BTreeSet<String>,
 }
@@ -697,6 +713,17 @@ impl Checker<'_> {
                     .entry(self.function.clone())
                     .or_default()
                     .insert(handler.clone());
+                Type::Unit
+            }
+            Call(name, args) if name == "test.reach" => {
+                if !matches!(&args[..],[Expr{kind:Text(label),..}] if self.in_test && self.targets.contains(label))
+                {
+                    return self.err(
+                        e.at,
+                        "reach_target",
+                        "test.reach requires a literal target declared by this model",
+                    );
+                }
                 Type::Unit
             }
             Call(name, args) => {

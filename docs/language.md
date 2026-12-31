@@ -299,7 +299,44 @@ property "double is even" (n in gen.int(min: -1000, max: 1000)) {
 }
 ```
 
-v0 generators have one Int variable and inclusive constant bounds. The runner visits bounds and valid 0/−1/1 cases first, then uses seeded xorshift64 samples. Seed 0 is normalized to 1. This is deterministic testing randomness, not cryptographic randomness. No precondition-based filtering is performed: a violated precondition is a failure.
+Single Int properties have inclusive constant bounds. The runner visits bounds and valid 0/−1/1 cases first, then uses seeded xorshift64 samples. Seed 0 is normalized to 1. This is deterministic testing randomness, not cryptographic randomness. No precondition-based filtering is performed: a violated precondition is a failure.
+
+### Product domains and bounded models
+
+Properties can combine generators, as in
+`property "size" (xs in gen.list(min: -2, max: 2, length: 8), flag in gen.bool()) { assert list.len(xs) <= 8 }`.
+The list length ranges from zero through the specified maximum. For a declared
+`struct Point { x: Int, y: Int }` use
+`gen.record(Point, gen.int(min: 0, max: 9), gen.int(min: 0, max: 9))`.
+Supply one generator per field in declaration order. Use `--value N` for a
+single Int property. For all other domains pass the failure's `replay.input`
+as a JSON object using `--input` with an exact `--filter`.
+
+Use `model` in place of `property` to enumerate every input in a small finite
+domain. For operation sequences check invariants after each step. Declare
+required states with `reaches("full")` after the input list and call
+`test.reach("full")` when the state occurs. Missing targets fail a completed
+search. Resource limits or a case cap below the full count give UNKNOWN.
+One replay checks only that input. A complete bounded run is TESTED.
+
+[The queue example](../examples/model.keel) compares a list with a separate
+counting model after every operation. It enumerates 1 + 2 + 4 + 8 + 16 + 32
+paths, covering every binary sequence of length zero through five. Model
+enumeration uses a mixed-radix index, including list length. At most 1,000,000
+paths can be declared. Each case may occupy 512 slots, counting the record
+nodes, scalars, list lengths and maximum list elements. A list holds up to
+256 generated integers. Generated variable and field names fit in 128 bytes.
+There can be up to 63 distinct targets of up to 128 bytes each.
+
+Both engines use a shared domain enumerator and sampler. Native workers
+receive validated binary batches. Each engine checks the program separately.
+Reachability is reported for fully completed batches. After a failure the
+runner tries shorter lists and smaller members within the declared bounds,
+retaining the failure kind and position. A failed or incomplete search
+cannot establish unreachability. A successful search covers the declared
+inputs and bounds only.
+
+### Isolated services
 
 Use `with fs, env, net, stdout` to run application code against isolated services.
 Request only the fixtures you use. They can combine with `clock(0)`.
@@ -362,9 +399,8 @@ A failed property may receive up to 32 shrinking attempts, each bounded by its
 worker timeout and remaining suite budget. Shrinking stays within the generator
 domain and requires the same failure kind and source offset. It seeks a smaller
 absolute integer without claiming a globally minimal counterexample. Replay
-requires selecting exactly one property and an in-range `--value`; an exact
-`--filter` name takes priority over substring matching. List/record generators,
-precondition filtering, and stateful simulation are not implemented.
+requires selecting exactly one property or model with an in-range input. An exact
+`--filter` name takes priority over substring matching. Preconditions are checked on every case.
 
 Statuses are `TESTED`, `FAILED`, `BLOCKED`, and `UNKNOWN`. Timeouts, resource limits,
 and empty selections are UNKNOWN; reached holes are BLOCKED. `cases` is the

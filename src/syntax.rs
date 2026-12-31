@@ -147,6 +147,9 @@ pub struct Test {
     pub fixtures: Vec<Fixture>,
     pub name: String,
     pub generator: Option<(String, i64, i64)>,
+    pub inputs: crate::generate::Inputs,
+    pub paths: Option<usize>,
+    pub targets: Vec<String>,
     pub clock_start_ms: Option<i64>,
     pub body: Vec<Stmt>,
     pub at: usize,
@@ -488,6 +491,64 @@ impl Parser<'_> {
             self.error("expected integer bound")
         }
     }
+    fn domain(&mut self) -> DResult<crate::generate::Domain> {
+        use crate::generate::Domain;
+        self.enter()?;
+        let generator = self.path()?;
+        self.expect("(")?;
+        let domain = match generator.as_str() {
+            "gen.int" | "gen.list" => {
+                self.expect("min")?;
+                self.expect(":")?;
+                let min = self.integer()?;
+                self.expect(",")?;
+                self.expect("max")?;
+                self.expect(":")?;
+                let max = self.integer()?;
+                if min > max {
+                    return self.error("generator minimum exceeds maximum");
+                }
+                if generator == "gen.int" {
+                    Domain::Int(min, max)
+                } else {
+                    self.expect(",")?;
+                    self.expect("length")?;
+                    self.expect(":")?;
+                    let length = self.integer()?;
+                    if !(0..=256).contains(&length) {
+                        return self.error("list generator length must be 0..256");
+                    }
+                    Domain::List(min, max, length as usize)
+                }
+            }
+            "gen.bool" => Domain::Bool,
+            "gen.record" => {
+                let Type::Named(id) = self.ty()? else {
+                    return self.error("gen.record needs a struct type");
+                };
+                if self.types[id].tagged {
+                    return self.error("gen.record needs a struct type");
+                }
+                let mut fields = Vec::new();
+                for (field, ty) in self.types[id].members.clone() {
+                    self.expect(",")?;
+                    if field.len() > 128 {
+                        return self.error("generated field names must fit in 128 bytes");
+                    }
+                    let domain = self.domain()?;
+                    if domain.ty() != ty {
+                        return self.error(format!("wrong generator for field {field}"));
+                    }
+                    fields.push((field, domain));
+                }
+                Domain::Record(id, fields)
+            }
+            _ => return self.error("expected gen.int, gen.bool, gen.list or gen.record"),
+        };
+        self.expect(")")?;
+        self.depth -= 1;
+        Ok(domain)
+    }
     fn type_name(&mut self) -> DResult<String> {
         let name = self.ident()?;
         if !name.starts_with(|c: char| c.is_ascii_uppercase())
@@ -648,36 +709,66 @@ impl Parser<'_> {
                     body_start,
                     end,
                 });
-            } else if !public && (self.at("test") || self.at("property")) {
-                let property = self.eat("property");
+            } else if !public && (self.at("test") || self.at("property") || self.at("model")) {
+                let model = self.eat("model");
+                let property = model || self.eat("property");
                 if !property {
                     self.expect("test")?;
                 }
                 let name = self.string()?;
-                let generator = if property {
+                let mut inputs = Vec::new();
+                if property {
                     self.expect("(")?;
-                    let name = self.ident()?;
-                    self.expect("in")?;
-                    if self.path()? != "gen.int" {
-                        return self.error("v0 properties require gen.int");
+                    loop {
+                        let variable = self.ident()?;
+                        if variable.len() > 128 {
+                            return self.error("generated variable names must fit in 128 bytes");
+                        }
+                        self.expect("in")?;
+                        let domain = self.domain()?;
+                        inputs.push((variable, domain));
+                        if !self.eat(",") {
+                            break;
+                        }
                     }
-                    self.expect("(")?;
-                    self.expect("min")?;
-                    self.expect(":")?;
-                    let min = self.integer()?;
-                    self.expect(",")?;
-                    self.expect("max")?;
-                    self.expect(":")?;
-                    let max = self.integer()?;
                     self.expect(")")?;
-                    self.expect(")")?;
-                    if min > max {
-                        return self.error("generator minimum exceeds maximum");
-                    }
-                    Some((name, min, max))
+                }
+                // Preserve the original scalar generator ABI, including its edge order.
+                let generator = if !model
+                    && let [(name, crate::generate::Domain::Int(min, max))] = &inputs[..]
+                {
+                    let scalar = Some((name.clone(), *min, *max));
+                    inputs.clear();
+                    scalar
                 } else {
                     None
                 };
+                if crate::generate::slots(&inputs) > 512 {
+                    return self.error("generated case exceeds 512 scalar slots");
+                }
+                let paths = model.then(|| crate::generate::count(&inputs));
+                if paths.is_some_and(|n| n > 1_000_000) {
+                    return self.error("model domain exceeds 1000000 paths");
+                }
+                let mut targets = Vec::new();
+                if model && self.eat("reaches") {
+                    self.expect("(")?;
+                    loop {
+                        let label = self.string()?;
+                        if label.is_empty()
+                            || label.len() > 128
+                            || targets.len() >= 63
+                            || targets.contains(&label)
+                        {
+                            return self.error("models allow up to 63 unique nonempty targets of at most 128 bytes");
+                        }
+                        targets.push(label);
+                        if !self.eat(",") {
+                            break;
+                        }
+                    }
+                    self.expect(")")?;
+                }
                 let mut clock_start_ms = None;
                 let mut fixtures = Vec::new();
                 if self.eat("with") {
@@ -718,6 +809,9 @@ impl Parser<'_> {
                     fixtures,
                     name,
                     generator,
+                    inputs,
+                    paths,
+                    targets,
                     clock_start_ms,
                     body: self.block()?,
                     at: start,

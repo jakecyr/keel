@@ -77,6 +77,7 @@ struct Emitter<'a> {
     tests: bool,
     comparison: Option<String>,
     result: Type,
+    targets: &'a [String],
 }
 impl<'a> Emitter<'a> {
     fn new(program: &'a Program, analysis: &'a Analysis, tests: bool) -> Self {
@@ -92,6 +93,7 @@ impl<'a> Emitter<'a> {
             tests,
             comparison: None,
             result: Type::Unit,
+            targets: &[],
         }
     }
     fn line(&mut self, s: impl AsRef<str>) {
@@ -277,6 +279,13 @@ impl<'a> Emitter<'a> {
                     self.slot(ty, true)
                 }
             }
+            ExprKind::Call(name, args) if name == "test.reach" => {
+                let ExprKind::Text(label) = &args[0].kind else {
+                    unreachable!()
+                };
+                let bit = self.targets.iter().position(|s| s == label).unwrap();
+                self.assign_temp(Type::Unit, format!("k_reached |= UINT64_C(1) << {bit}"))
+            }
             ExprKind::Call(name, args) if name == "parallel.map" => {
                 let values = self.expr(&args[0]);
                 let ExprKind::Var(handler) = &args[1].kind else {
@@ -460,6 +469,29 @@ impl<'a> Emitter<'a> {
                 } else {
                     self.assign_temp(result, call)
                 }
+            }
+        }
+    }
+    fn input(&mut self, domain: &crate::generate::Domain) -> Value {
+        use crate::generate::Domain;
+        match domain {
+            Domain::Int(..) | Domain::Bool => {
+                self.assign_temp(domain.ty(), "k_next_input()".into())
+            }
+            Domain::List(_, _, max) => {
+                self.assign_temp(Type::ListInt, format!("k_list_input({max})"))
+            }
+            Domain::Record(id, fields) => {
+                let v = self.assign_temp(Type::Named(*id), format!("k_data(0,{})", fields.len()));
+                for (i, (_, field)) in fields.iter().enumerate() {
+                    let child = self.input(field);
+                    self.line(format!(
+                        "{}.as.data->fields[{i}] = {};",
+                        v.name,
+                        pack(child.ty, Self::transfer(&child))
+                    ));
+                }
+                v
             }
         }
     }
@@ -779,6 +811,9 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
     out.push_str(include_str!("http_app.c"));
     if tests {
         out.push_str(include_str!("mock_host.c"));
+        if program.tests.iter().any(|t| !t.inputs.is_empty()) {
+            out.push_str(include_str!("test_input.c"));
+        }
     } else if uses_builtin(analysis, "http.get")
         || uses_builtin(analysis, "http.post_json")
         || uses_builtin(analysis, "http.post_json_timeout")
@@ -822,6 +857,11 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
     if tests {
         for (i, test) in program.tests.iter().enumerate() {
             let mut e = Emitter::new(program, analysis, tests);
+            e.targets = &test.targets;
+            for (n, d) in &test.inputs {
+                let input = e.input(d);
+                e.env.insert(n.clone(), input);
+            }
             if let Some((name, _, _)) = &test.generator {
                 e.env.insert(
                     name.clone(),
@@ -853,7 +893,9 @@ pub fn emit(program: &Program, analysis: &Analysis, tests: bool) -> String {
         out.push_str("int main(int argc, char **argv) {\n k_std_init();\n if(argc!=5) return 64;\n size_t selected=(size_t)strtoull(argv[1],NULL,10);\n uint64_t seed=strtoull(argv[2],NULL,10); if(!seed) seed=1;\n size_t cases=(size_t)strtoull(argv[3],NULL,10);\n switch(selected) {\n");
         for (i, test) in program.tests.iter().enumerate() {
             writeln!(out, "case {i}:").unwrap();
-            if let Some((_, min, max)) = &test.generator {
+            if !test.inputs.is_empty() {
+                writeln!(out, "k_input_batch(argv[4],cases,test_{i}); break;").unwrap();
+            } else if let Some((_, min, max)) = &test.generator {
                 writeln!(out,"k_has_value=true; if(strcmp(argv[4],\"auto\")) {{ k_case_value=strtoll(argv[4],NULL,10); test_{i}(); }} else {{ for(size_t i=0;i<cases;i++) {{ k_case_value=k_generate(&seed,i,{},{}); test_{i}(); }} }} break;",number(*min),number(*max)).unwrap();
             } else {
                 writeln!(out, "test_{i}(); break;").unwrap();

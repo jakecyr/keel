@@ -40,7 +40,7 @@ mod process_runtime_tests;
 #[path = "server_data_tests.rs"]
 mod server_data_tests;
 #[path = "stdlib_tests.rs"]
-mod stdlib_tests;
+pub(crate) mod stdlib_tests;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::{process::Stdio, thread};
@@ -52,6 +52,8 @@ fn options() -> TestOptions {
         timeout_ms: 2000,
         replay: None,
         trace: false,
+        input: None,
+        explicit_cases: false,
         shrink: true,
         memory_mib: 256,
         budget_ms: 30_000,
