@@ -6,7 +6,7 @@ and run the full suite before accepting an edit. Keel already has revision-bound
 body edits, protected acceptance files, typed holes, offline API lookup, integer
 property shrinking and two independent execution engines. Keep those safeguards.
 
-This review compares Keel [6f00378](https://github.com/jakecyr/keel/tree/6f00378)
+This review compares Keel [c51007a51f](https://github.com/jakecyr/keel/tree/c51007a51f)
 and the integrated compiler with Blood
 [7d1a78e](https://github.com/anomalyco/blood/tree/7d1a78ee168ae5abf08772b22d0c817fffd873ee)
 on December 30, 2026. Both languages are experimental.
@@ -95,7 +95,8 @@ rate or time to a correct repair. No paid agent evaluation was run.
 ## Check against the integrated toolchain
 
 The [repeat run](../benchmarks/results/feedback-129e9ad.json) compares the
-same baseline with the compiler at `129e9ad` after all seven extensions.
+same baseline with the compiler at `89891e8b75` after all seven extensions.
+The archived measurements retain the original commit IDs and filenames.
 Median filtered test time fell from 713.62 to 131.74 ms. The large integer
 search fell from 93.90 to 30.51 ms. Resident edit checks took 2.95 and
 2.47 ms respectively.

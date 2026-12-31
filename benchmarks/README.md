@@ -51,7 +51,7 @@ The two compilers are built separately.
 
 ```sh
 mkdir -p target/feedback-base
-git archive 6f00378 | tar -xf - -C target/feedback-base
+git archive c51007a51f | tar -xf - -C target/feedback-base
 cargo build --release --locked --manifest-path target/feedback-base/Cargo.toml --target-dir target/feedback-base/target
 cargo build --release --locked
 python3 benchmarks/feedback.py --before target/feedback-base/target/release/keel --repeats 11 --output target/feedback-local.json
