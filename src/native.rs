@@ -48,6 +48,7 @@ struct Emitter<'a> {
     temporary: Vec<String>,
     next: usize,
     tests: bool,
+    comparison: Option<String>,
 }
 impl<'a> Emitter<'a> {
     fn new(program: &'a Program, analysis: &'a Analysis, tests: bool) -> Self {
@@ -61,6 +62,7 @@ impl<'a> Emitter<'a> {
             temporary: Vec::new(),
             next: 0,
             tests,
+            comparison: None,
         }
     }
     fn line(&mut self, s: impl AsRef<str>) {
@@ -108,6 +110,9 @@ impl<'a> Emitter<'a> {
         }
     }
     fn expr(&mut self, e: &Expr) -> Value {
+        self.evaluate(e, false)
+    }
+    fn evaluate(&mut self, e: &Expr, observe: bool) -> Value {
         match &e.kind {
             ExprKind::Int(n) => self.assign_temp(Type::Int, number(*n)),
             ExprKind::Bool(b) => self.assign_temp(Type::Bool, b.to_string()),
@@ -157,6 +162,21 @@ impl<'a> Emitter<'a> {
                     return result;
                 }
                 let b = self.expr(right);
+                if observe && matches!(op.as_str(), "==" | "!=" | "<" | ">" | "<=" | ">=") {
+                    let (kind, field) = match a.ty {
+                        Type::Int => (0, ""),
+                        Type::Bool => (1, ""),
+                        Type::Text => (2, ".len"),
+                        Type::ListInt => (3, ".len"),
+                        Type::OptionInt => (4, ".some"),
+                        Type::ResultIntText | Type::ResultTextText => (5, ".ok"),
+                        Type::Unit => unreachable!(),
+                    };
+                    self.comparison = Some(format!(
+                        r#""{op}",{kind},{}{field},{}{field}"#,
+                        a.name, b.name
+                    ));
+                }
                 if matches!(
                     a.ty,
                     Type::Text
@@ -386,8 +406,15 @@ impl<'a> Emitter<'a> {
     }
     fn assertion(&mut self, e: &Expr, kind: &str) {
         let begin = self.temporary.len();
-        let v = self.expr(e);
-        self.line(format!("if (!{}) k_fail(\"{kind}\",{});", v.name, e.at));
+        let v = self.evaluate(e, self.tests);
+        if let Some(operands) = self.comparison.take() {
+            self.line(format!(
+                r#"if (!{}) k_comparison_failure("{kind}",{},{operands});"#,
+                v.name, e.at
+            ));
+        } else {
+            self.line(format!(r#"if (!{}) k_fail("{kind}",{});"#, v.name, e.at));
+        }
         self.drop_temps(begin);
     }
     fn block(&mut self, body: &[Stmt]) {

@@ -43,6 +43,7 @@ pub fn commands() -> Value {
         {"command":"keel fmt PROJECT [--check]","purpose":"Format indentation without changing string bytes"},
         {"command":"keel test PROJECT --engine native|reference|both --json","purpose":"Execute examples/properties with explicit evidence"},
         {"command":"keel test PROJECT [--affected-by FUNCTION | --since BASELINE] --engine both --json","purpose":"Run tests reaching a function or affected by changes since a baseline file/project. Omit selectors for final validation."},
+        {"command":"keel test PROJECT --filter NAME --trace --json","purpose":"Return bounded reference execution events for the final or failing case"},
         {"command":"keel build PROJECT -o build/app","purpose":"Compile a standalone native executable"},
         {"command":"keel run PROJECT --policy keel.policy.json","purpose":"Build and run with separately supplied authority"},
         {"command":"keel edit PROJECT --request edit.json --json","purpose":"Validate and atomically replace implementation bodies"},

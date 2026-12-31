@@ -72,3 +72,21 @@ afresh. Cache byte accounting is conservative estimation, not an OS memory reser
 `keel init PATH` creates a CLI project with `keel.json`, `src/main.keel`, `tests/acceptance.keel`, a deny-by-default runtime policy, and guidance in `AGENTS.md` and `CLAUDE.md`. It supports an existing directory if the generated source/manifest paths are unused. Existing human instructions are preserved; only a clearly marked Keel-managed block is added or updated. Re-running init on an existing Keel project refreshes that block without rewriting source or tests.
 
 The generated guidance directs agents to `keel agent context . --json` first. It does not embed a long, stale duplicate specification or require a vendor-specific plugin. The installed compiler remains the authoritative supported-language reference.
+
+## Diagnosing a failure
+
+Run `keel test examples/offline.keel --filter "retry without" --trace --json`.
+Select one test or property. Trace mode defaults to the reference engine.
+With `--engine both` look under `differential.reference.tests[0].trace`.
+The trace follows the reported failing input through shrinking or shows the
+last passing case. The most recent 128 call sites, returns, branches, loop
+iterations, assertions and faults include byte offsets, depth and up to 80
+characters of event detail. Check `omitted` and `truncated` before interpreting
+missing events. Trace mode adds overhead and still obeys execution limits.
+
+In either engine a failed direct comparison in an assertion or contract
+reports `failure.comparison` with `operator`, `actual` (left) and `expected`
+(right). Operands run once in source order. Integers and booleans appear
+directly. Text reports a redaction marker and byte count, lists give length
+and options and results give their tag. Numeric data, identifiers and test
+names are visible. Use synthetic data for sensitive scenarios.

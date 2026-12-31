@@ -26,6 +26,27 @@ static void k_fail(const char *kind, size_t offset) {
     fprintf(stderr, "{\"kind\":\"%s\",\"offset\":%zu,\"has_value\":%s,\"value\":%" PRId64 "}\n", kind, offset, k_has_value ? "true" : "false", k_case_value);
     exit(strcmp(kind, "hole_reached") == 0 ? 3 : 1);
 }
+/* Only test workers call this. Never interpolate a program string into a report. */
+static void k_operand(int type, int64_t n) {
+    switch (type) {
+    case 0: fprintf(stderr, "%" PRId64, n); break;
+    case 1: fputs(n ? "true" : "false", stderr); break;
+    case 2: fprintf(stderr, "{\"redacted\":true,\"bytes\":%" PRId64 "}", n); break;
+    case 3: fprintf(stderr, "{\"length\":%" PRId64 "}", n); break;
+    case 4: fputs(n ? "\"Some\"" : "\"None\"", stderr); break;
+    case 5: fputs(n ? "\"Ok\"" : "\"Err\"", stderr); break;
+    default: fputs("null", stderr);
+    }
+}
+static void k_comparison_failure(const char *kind, size_t offset, const char *op, int type, int64_t a, int64_t b) {
+    fprintf(stderr, "{\"kind\":\"%s\",\"offset\":%zu,\"has_value\":%s,\"value\":%" PRId64
+            ",\"comparison\":{\"operator\":\"%s\",\"actual\":", kind, offset, k_has_value ? "true" : "false", k_case_value, op);
+    k_operand(type, a);
+    fputs(",\"expected\":", stderr);
+    k_operand(type, b);
+    fputs("}}\n", stderr);
+    exit(1);
+}
 static void k_drop(KText *text) { if (text->owned) free((void *)text->ptr); *text = (KText){0}; }
 static KText k_move(KText *text) { KText result = *text; *text = (KText){0}; return result; }
 static KText k_alloc(size_t len) {

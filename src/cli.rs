@@ -38,7 +38,7 @@ pub fn help(command: &str) -> Option<&'static str> {
             "keel run [FILE_OR_PROJECT] [-o BINARY] [--emit-c FILE] [--json]\n         [--policy POLICY.json | --allow-stdout --allow-net=127.0.0.1:PORT]\n         [--allow-connect=ORIGIN --allow-read=PATH --allow-env=NAME]\n         [--allow-write=PATH --allow-exec=PATH --allow-clock=monotonic]\n\nBuild and run the current project by default. No external authority is granted implicitly. The starter greeting needs --allow-stdout. Policy files cannot be combined with permission overrides.\n\n  keel run --allow-stdout"
         }
         "test" => {
-            "keel test [FILE_OR_PROJECT] [--engine native|reference|both] [--json]\n          [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N]\n          [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink]\n\nDefaults: current project, native engine, 100 property cases, seed 1, 2000 ms/test, 30000 ms/suite, 256 MiB/worker (Linux only). Reference execution has separate interpreter limits.\n--affected-by selects tests that call a function directly or indirectly. --since compares against a baseline file or project and includes new or changed tests. Omit selectors for the full suite.\nTESTED is sampled evidence; FAILED/BLOCKED/UNKNOWN exit nonzero. Replay --value requires exactly one selected property.\n\n  keel test --engine both\n  keel test --filter 'property name' --value 17 --json"
+            "keel test [FILE_OR_PROJECT] [--engine native|reference|both] [--json]\n          [--cases N] [--seed N] [--filter TEXT | --affected-by FUNCTION | --since BASELINE] [--value N] [--trace]\n          [--timeout-ms N] [--budget-ms N] [--memory-mib N] [--no-shrink]\n\nDefaults: current project, native engine, 100 property cases, seed 1, 2000 ms/test, 30000 ms/suite, 256 MiB/worker (Linux only). Reference execution has separate interpreter limits.\n--affected-by selects tests that call a function directly or indirectly. --since compares against a baseline file or project and includes new or changed tests. Omit selectors for the full suite.\nTESTED is sampled evidence; FAILED/BLOCKED/UNKNOWN exit nonzero. Replay --value requires exactly one selected property.\n--trace shows the final case of exactly one test (reference by default, or both).\n\n  keel test --engine both\n  keel test --filter 'property name' --value 17 --json"
         }
         "fmt" => {
             "keel fmt [FILE_OR_PROJECT] [--check] [--json]\n\nFormat indentation and whitespace (current project by default). Preserves comments and string bytes. --check makes no changes and exits nonzero if formatting is needed."
@@ -85,7 +85,7 @@ pub fn validate(args: &[String]) -> Result<(), String> {
             &["-o", "--emit-c", "--policy"],
         ),
         "test" => (
-            &["--json", "--no-shrink"],
+            &["--json", "--no-shrink", "--trace"],
             &[
                 "--cases",
                 "--seed",

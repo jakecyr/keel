@@ -188,6 +188,7 @@ struct TestOptions {
     seed: u64,
     timeout_ms: u64,
     replay: Option<i64>,
+    trace: bool,
     shrink: bool,
     memory_mib: u64,
     budget_ms: u64,
@@ -404,7 +405,16 @@ fn test_engine(
     let (program, analysis) = selection
         .as_ref()
         .map_or((program, analysis), |s| (&s.program, &s.analysis));
-    let mut report = match option(args, "--engine")?.as_deref().unwrap_or("native") {
+    let engine = option(args, "--engine")?;
+    let engine = engine
+        .as_deref()
+        .unwrap_or(if options.trace { "reference" } else { "native" });
+    if options.trace && (engine == "native" || program.tests.len() != 1) {
+        return Err(
+            "--trace needs exactly one selected test and the reference or both engine".into(),
+        );
+    }
+    let mut report = match engine {
         "native" => run_tests(source, program, analysis, &options),
         "reference" => eval::run_tests(source, program, &options),
         "both" => {
@@ -428,7 +438,7 @@ fn test_engine(
                 }
                 let same = native["name"] == reference["name"]
                     && native["status"] == reference["status"]
-                    && ["kind", "offset", "has_value", "value"]
+                    && ["kind", "offset", "has_value", "value", "comparison"]
                         .iter()
                         .all(|field| native["failure"][field] == reference["failure"][field]);
                 if !same {
@@ -481,6 +491,7 @@ fn test_options(args: &[String]) -> Result<TestOptions> {
         replay: option(args, "--value")?
             .map(|v| v.parse().map_err(|_| "invalid --value".to_string()))
             .transpose()?,
+        trace: args.iter().any(|arg| arg == "--trace"),
         shrink: !args.iter().any(|a| a == "--no-shrink"),
         memory_mib: numeric(args, "--memory-mib", 256)?,
         budget_ms: numeric(args, "--budget-ms", 30_000)?,
