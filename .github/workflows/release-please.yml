@@ -52,7 +52,7 @@ jobs:
     steps:
       - name: Prepare the release pull request or approved draft
         id: release
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         with:
           token: ${{ github.token }}
           target-branch: master
