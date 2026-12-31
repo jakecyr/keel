@@ -520,3 +520,64 @@ fn tasks_require_pure_workers_and_an_exclusive_destination() {
         );
     }
 }
+
+#[test]
+fn simd_and_scalar_scans_preserve_whole_integers_and_unaligned_tails() {
+    let mut source = include_str!("../examples/scans.keel").to_owned();
+    source.push_str(
+        r#"test "high limbs" {
+        assert list.count([1,4294967297,4294967296,1,-1,4294967295],1)==2
+        assert list.count([1,4294967297,4294967296,1,-1,4294967295],-1)==1
+        assert list.count([-9223372036854775808,0,9223372036854775807],-9223372036854775808)==1
+    }
+    test "tails" {
+        var x=text.clone("")
+        var i=0
+        while i<81{
+            assert text.count_byte(x,97)==i
+            assert text.count_byte(x,98)==0
+            x=text.concat(x,"a")
+            i=i+1
+        }
+    }"#,
+    );
+    let (p, a) = checked(&source).unwrap();
+    let report = test_engine(&source, &p, &a, &["--engine".into(), "both".into()]).unwrap();
+    assert_eq!(report["status"], "TESTED", "{report}");
+    sanitized_suite(&source);
+    let temp = Temp::new().unwrap();
+    let c = temp.0.join("scalar.c");
+    let bin = temp.0.join("scalar");
+    fs::write(&c, native::emit(&p, &a, true)).unwrap();
+    let ok = Command::new(env::var("CC").unwrap_or_else(|_| "cc".into()))
+        .args(["-std=c11", "-DKEEL_SCALAR", "-O2", "-pthread"])
+        .arg(c)
+        .arg("-o")
+        .arg(&bin)
+        .fixture_status()
+        .unwrap();
+    assert!(ok.success());
+    for (i, t) in p.tests.iter().enumerate() {
+        if t.inputs.is_empty() {
+            assert_eq!(run_worker(&bin, i, &options(), None).unwrap().0, "TESTED");
+        } else {
+            assert_eq!(
+                generate::run(
+                    &source,
+                    &p,
+                    i,
+                    &options(),
+                    Instant::now() + Duration::from_secs(5),
+                    Some(&bin)
+                )
+                .unwrap()["status"],
+                "TESTED"
+            );
+        }
+    }
+    let invalid = r#"test "bounds" { text.count_byte("aa",256) }"#;
+    let (p, a) = checked(invalid).unwrap();
+    let report = test_engine(invalid, &p, &a, &["--engine".into(), "both".into()]).unwrap();
+    assert_eq!(report["tests"][0]["failure"]["kind"], "byte_range");
+    assert_eq!(report["differential"]["status"], "TESTED");
+}

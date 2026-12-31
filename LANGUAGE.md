@@ -287,6 +287,11 @@ worker calls, and input holds at most 4096 tasks. Seed sets the initial
 shuffle. The native executable runs concurrent workers. Both test engines
 use deterministic scheduling. A step must return to observe cancellation.
 
+Use `list.count(xs, key)` for integer matches and `text.count_byte(text, byte)`
+for UTF-8 bytes. Native builds use SIMD on supported targets. Run
+`keel test . --engine both --profile --json` for timings and evaluator counters
+or `keel run . --profile` for native calls and allocation requests on stderr.
+
 ## Projects and agent workflow
 
 `keel init` scaffolds the current directory; `keel init NAME` creates a directory.

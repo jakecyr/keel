@@ -130,6 +130,11 @@ worker calls, and input holds at most 4096 tasks. Seed sets the initial
 shuffle. The native executable runs concurrent workers. Both test engines
 use deterministic scheduling. A step must return to observe cancellation.
 
+Use `list.count(xs, key)` for integer matches and `text.count_byte(text, byte)`
+for UTF-8 bytes. Native builds use SIMD on supported targets. Run
+`keel test . --engine both --profile --json` for timings and evaluator counters
+or `keel run . --profile` for native calls and allocation requests on stderr.
+
 Tests return TESTED, FAILED, BLOCKED, or UNKNOWN. TESTED means recorded cases passed, not universal correctness. Reference/native parity is additional sampled evidence, not a soundness proof. Replay using the returned revision and `keel test . --filter 'exact property name' --value N --json`. Timeouts and resource limits must be reported, not hidden by retries.
 
 ## Structural edit request

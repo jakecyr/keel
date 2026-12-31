@@ -9,6 +9,7 @@ Start with the README in each directory for build commands and scoped permission
 | [Typed errors](data.keel) | Use structs, enums, generic functions and error propagation across result types. |
 | [Bounded queue](model.keel) | Generate records and check every short operation sequence against an independent model. |
 | [Scoped tasks](tasks.keel) | Replay cancellation, step exhaustion and ordered results across 64 width and seed combinations. |
+| [Scans](scans.keel) | Count UTF-8 bytes and 64-bit integers with SIMD and compare against a scalar loop. |
 | [Gradebook](gradebook/README.md) | Validate scores, compute an integer average, and count passing grades. |
 | [Inventory](inventory/README.md) | Update stock through exclusive borrows and reject invalid transactions. |
 | [Catalog API](catalog_api/README.md) | Request headers/query validation, bounded JSON arrays, checked integer discounts, and JSON replacement. |

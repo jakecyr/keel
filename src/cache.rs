@@ -131,6 +131,7 @@ pub fn compile(
     tests: bool,
     output: &Path,
     emit_c: Option<&str>,
+    profile: bool,
 ) -> Result<Value> {
     let start = Instant::now();
     let deadline = start + Duration::from_millis(build_timeout()?);
@@ -146,6 +147,11 @@ pub fn compile(
     let temp = Temp::new()?;
     let store = Store::open()?;
     let units = native::modules(program, analysis, tests);
+    let units = if profile {
+        units.profile(program)
+    } else {
+        units
+    };
     if let Some(path) = emit_c {
         files::atomic_write(Path::new(path), units.single().as_bytes(), None)?;
     }

@@ -33,6 +33,11 @@
 #define K_GLOBAL static
 #define K_INIT(value) = value
 #endif
+/* KEEL_COUNTERS */
+#ifndef K_HIT
+#define K_HIT(i) ((void)0)
+#define K_PROFILE_START() ((void)0)
+#endif
 typedef struct { const char *ptr; size_t len; bool owned; } KText;
 K_GLOBAL bool k_has_value K_INIT(false);
 K_GLOBAL int64_t k_case_value K_INIT(0);

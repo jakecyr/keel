@@ -136,7 +136,16 @@ impl Trace {
         json!({"engine":"reference", "value":value, "events":self.events,"omitted":self.omitted,"truncated":self.omitted>0})
     }
 }
+#[derive(Default, serde::Serialize)]
+pub struct Profile {
+    cases: u64,
+    steps: u64,
+    owned_payload_bytes: u64,
+    calls: BTreeMap<String, u64>,
+}
+pub type Counter = Rc<RefCell<Profile>>;
 struct Evaluator<'a> {
+    profile: Option<&'a Counter>,
     program: &'a Program,
     deadline: Instant,
     steps: u64,
@@ -490,6 +499,13 @@ impl Evaluator<'_> {
     }
     fn call(&mut self, name: &str, args: &[Expr], env: &mut Env, at: usize) -> EResult<Val> {
         self.event(at, "call", name);
+        if let Some(profile) = self.profile {
+            *profile
+                .borrow_mut()
+                .calls
+                .entry(name.to_string())
+                .or_default() += 1;
+        }
         if let Some(function) = self.program.functions.iter().find(|f| f.name == name) {
             if self.depth >= 64 {
                 return Err(Fault::limit("reference_recursion_limit", at));
@@ -778,6 +794,15 @@ impl Evaluator<'_> {
                 self.account(a.len().saturating_add(b.len()))?;
                 Val::Text(format!("{a}{b}"))
             }
+            "text.count_byte" => {
+                let needle = u8::try_from(values[1].integer()?)
+                    .map_err(|_| Fault::failed("byte_range", at))?;
+                Val::Int(values[0].text()?.bytes().filter(|b| *b == needle).count() as i64)
+            }
+            "list.count" => {
+                let needle = values[1].integer()?;
+                Val::Int(values[0].list()?.iter().filter(|n| **n == needle).count() as i64)
+            }
             "text.len" => Val::Int(values[0].text()?.len() as i64),
             "text.from_int" => Val::Text(values[0].integer()?.to_string()),
             "text.parse_int" => Val::Result(parse_integer(values[0].text()?)),
@@ -891,7 +916,7 @@ pub fn run_case(
     value: Option<i64>,
     timeout_ms: u64,
 ) -> Result<(), Value> {
-    execute_case(program, index, value, timeout_ms, false, None).map(|_| ())
+    execute_case(program, index, value, timeout_ms, false, None, None).map(|_| ())
 }
 pub(super) fn execute_case(
     program: &Program,
@@ -900,11 +925,13 @@ pub(super) fn execute_case(
     timeout_ms: u64,
     trace: bool,
     input: Option<(&Value, &mut u64)>,
+    profile: Option<&Counter>,
 ) -> Result<Option<Value>, Value> {
     let Some(test) = program.tests.get(index) else {
         return Err(json!({"kind":"reference_test_index","status":"FAILED","offset":0}));
     };
     let mut evaluator = Evaluator {
+        profile,
         program,
         deadline: Instant::now() + Duration::from_millis(timeout_ms),
         steps: 0,
@@ -937,6 +964,12 @@ pub(super) fn execute_case(
     let outcome = evaluator
         .block(&test.body, &mut env)
         .and_then(|_| evaluator.host.finish());
+    if let Some(counters) = profile {
+        let mut data = counters.borrow_mut();
+        data.cases += 1;
+        data.steps += evaluator.steps;
+        data.owned_payload_bytes += evaluator.allocated as u64;
+    }
     if let Some((_, reached)) = input {
         *reached |= evaluator.reached;
     }
@@ -1032,7 +1065,15 @@ pub fn run_tests(
                 .saturating_duration_since(Instant::now())
                 .as_millis()
                 .max(1) as u64;
-            match execute_case(program, index, value, timeout, options.trace, None) {
+            match execute_case(
+                program,
+                index,
+                value,
+                timeout,
+                options.trace,
+                None,
+                options.profile.as_ref(),
+            ) {
                 Ok(events) => trace = events,
                 Err(error) => {
                     failure = Some(error);
@@ -1090,6 +1131,7 @@ pub fn run_tests(
                         timeout,
                         options.trace,
                         None,
+                        options.profile.as_ref(),
                     ) && error["status"] == "FAILED"
                         && error["kind"] == kind
                         && error["offset"] == offset
@@ -1162,6 +1204,7 @@ mod tests {
             replay: None,
             trace: false,
             incremental: false,
+            profile: None,
             input: None,
             explicit_cases: false,
             shrink: true,

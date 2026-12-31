@@ -387,6 +387,8 @@ impl<'a> Emitter<'a> {
                         "websocket.exchange" => "k_websocket_exchange",
                         "text.clone" => "k_clone",
                         "text.concat" => "k_concat",
+                        "text.count_byte" => "k_count_byte",
+                        "list.count" => "k_list_count",
                         "text.len" => "k_len",
                         "text.from_int" => "k_from_int",
                         "text.parse_int" => "k_parse_int",
@@ -472,7 +474,10 @@ impl<'a> Emitter<'a> {
                     .collect::<Vec<_>>()
                     .join(", ");
                 if target.starts_with("k_mock_")
-                    || matches!(name.as_str(), "list.at" | "list.set" | "test.advance_clock")
+                    || matches!(
+                        name.as_str(),
+                        "list.at" | "list.set" | "test.advance_clock" | "text.count_byte"
+                    )
                 {
                     if !arguments.is_empty() {
                         arguments.push_str(", ");
@@ -819,6 +824,21 @@ pub struct Modules {
     pub driver: String,
 }
 impl Modules {
+    pub fn profile(mut self, program: &Program) -> Self {
+        let names = program
+            .functions
+            .iter()
+            .map(|f| cstring(&f.name))
+            .collect::<Vec<_>>()
+            .join(",");
+        let runtime = format!(
+            "#define KEEL_FUNCTION_COUNT {}\n#define KEEL_FUNCTION_NAMES {{{names}}}\n{}",
+            program.functions.len(),
+            include_str!("profile.c")
+        );
+        self.header = self.header.replacen("/* KEEL_COUNTERS */", &runtime, 1);
+        self
+    }
     pub fn single(&self) -> String {
         let mut source = self.header.clone();
         for unit in &self.functions {
@@ -832,6 +852,9 @@ pub fn modules(program: &Program, analysis: &Analysis, tests: bool) -> Modules {
     let mut out = include_str!("runtime.c").to_string();
     if !program.types.is_empty() || program.functions.iter().any(|f| !f.generics.is_empty()) {
         out.push_str(include_str!("data.c"));
+    }
+    if uses_builtin(analysis, "text.count_byte") || uses_builtin(analysis, "list.count") {
+        out.push_str(include_str!("simd.c"));
     }
     out.push_str(include_str!("stdlib.c"));
     if uses_builtin(analysis, "task.scope") {
@@ -873,8 +896,9 @@ pub fn modules(program: &Program, analysis: &Analysis, tests: bool) -> Modules {
     let header = out;
     let mut functions = Vec::new();
     let mut out = String::new();
-    for f in &program.functions {
+    for (index, f) in program.functions.iter().enumerate() {
         let mut e = Emitter::new(program, analysis, tests);
+        e.line(format!("K_HIT({index});"));
         e.result = f.result;
         for (i, p) in f.params.iter().enumerate() {
             let name = if p.mode == Mode::Edit {
@@ -949,7 +973,7 @@ pub fn modules(program: &Program, analysis: &Analysis, tests: bool) -> Modules {
         }
         out.push_str("default: return 64;\n } return 0;\n}\n");
     } else {
-        out.push_str("int main(int argc, char **argv) {\n k_std_init();\n for(int i=1;i<argc;i++) { if(!strncmp(argv[i],\"--allow-net=\",12)) k_net_permission=argv[i]+12; else if(!strcmp(argv[i],\"--allow-stdout\")) k_stdout_permission=true; else if(k_std_permission(argv[i])) {} else { fprintf(stderr,\"unknown runtime option: %s\\n\",argv[i]); return 64; } }\n");
+        out.push_str("int main(int argc, char **argv) {\n K_PROFILE_START(); k_std_init();\n for(int i=1;i<argc;i++) { if(!strncmp(argv[i],\"--allow-net=\",12)) k_net_permission=argv[i]+12; else if(!strcmp(argv[i],\"--allow-stdout\")) k_stdout_permission=true; else if(k_std_permission(argv[i])) {} else { fprintf(stderr,\"unknown runtime option: %s\\n\",argv[i]); return 64; } }\n");
         if program.functions.iter().any(|f| f.name == "main") {
             out.push_str("f_main(); return 0;\n}\n");
         } else {

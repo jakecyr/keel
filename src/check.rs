@@ -112,6 +112,8 @@ pub fn builtin(name: &str) -> Option<Signature> {
         ),
         "text.clone" => (vec![(Text, Read)], Text, vec![]),
         "text.concat" => (vec![(Text, Read), (Text, Read)], Text, vec![]),
+        "text.count_byte" => (vec![(Text, Read), (Int, Value)], Int, vec![]),
+        "list.count" => (vec![(ListInt, Read), (Int, Value)], Int, vec![]),
         "text.len" => (vec![(Text, Read)], Int, vec![]),
         "text.from_int" => (vec![(Int, Value)], Text, vec![]),
         "text.parse_int" => (vec![(Text, Read)], ResultIntText, vec![]),

@@ -1244,3 +1244,48 @@ fn cached_structured_cases_have_shared_inputs_and_reachability() {
         );
     }
 }
+
+#[test]
+fn profile_counts_instrumented_calls_without_changing_results() {
+    let w = Workspace::new();
+    w.example("scans.keel");
+    let report = cached(
+        &w,
+        &[
+            "test",
+            "scans.keel",
+            "--engine",
+            "both",
+            "--profile",
+            "--reuse-tests",
+            "--cases",
+            "32",
+        ],
+        true,
+    );
+    assert!(report["cache"].is_null());
+    assert_eq!(report["reference_profile"]["cases"], 33);
+    assert_eq!(report["reference_profile"]["calls"]["matches"], 32);
+    assert!(report["timing_us"]["total"].is_number());
+    let after = cached(
+        &w,
+        &[
+            "build",
+            "scans.keel",
+            "--incremental",
+            "--profile",
+            "-o",
+            "profiled",
+        ],
+        true,
+    );
+    assert!(after["timing_us"]["command"].is_number());
+    let result = w.run_command(w.command(w.path("profiled"), &[]));
+    assert!(result.status.success());
+    assert!(result.stdout.is_empty());
+    let profile = serde_json::from_slice::<Value>(&result.stderr).unwrap();
+    assert_eq!(profile["profile"]["calls"]["matches"], 1);
+    assert_eq!(profile["profile"]["calls"]["main"], 1);
+    assert!(profile["profile"]["allocation_requests"].as_u64().unwrap() > 0);
+    assert!(profile["profile"]["requested_bytes"].as_u64().unwrap() >= 40);
+}

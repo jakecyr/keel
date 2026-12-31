@@ -127,3 +127,19 @@ when an absolute override is set. It contains executable build artifacts and
 test metadata. Use a trusted local directory. Entries have integrity checks,
 without authentication against the owner. No automatic eviction runs. The
 versioned cache directory is disposable when no build is using it.
+
+## Profiling
+
+`keel test examples/scans.keel --engine both --profile --json` reports CLI
+load, parse/check, command and overall elapsed microseconds under `timing_us`.
+The command interval includes native compilation and execution. The reference
+engine adds `reference_profile` with interpreted calls, cases including any
+shrink attempts, evaluator steps and cumulative owned-payload accounting.
+Profiling bypasses test-result reuse. CLI check and build support timings too.
+
+`keel run examples/scans.keel --profile` writes the executable's native profile
+as one JSON line on stderr at normal exit. `build --profile` instruments the
+resulting executable the same way. It counts Keel function entries, runtime
+allocation requests and requested bytes, including reallocations. These are
+neither peak live bytes nor allocations internal to third-party libraries.
+Instrumentation adds overhead. Measure performance with an ordinary build.

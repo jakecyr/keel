@@ -135,8 +135,24 @@ fn compile(
     output: &Path,
     emit_c: Option<&str>,
 ) -> Result<()> {
+    compile_mode(program, analysis, tests, output, emit_c, false)
+}
+fn compile_mode(
+    program: &Program,
+    analysis: &Analysis,
+    tests: bool,
+    output: &Path,
+    emit_c: Option<&str>,
+    profile: bool,
+) -> Result<()> {
     let temporary = Temp::new()?;
-    let source = native::emit(program, analysis, tests);
+    let source = if profile {
+        native::modules(program, analysis, tests)
+            .profile(program)
+            .single()
+    } else {
+        native::emit(program, analysis, tests)
+    };
     let cpath = temporary.0.join("program.c");
     fs::write(&cpath, &source).map_err(|e| e.to_string())?;
     if let Some(path) = emit_c {
@@ -202,6 +218,7 @@ struct TestOptions {
     replay: Option<i64>,
     trace: bool,
     incremental: bool,
+    profile: Option<eval::Counter>,
     input: Option<Value>,
     explicit_cases: bool,
     shrink: bool,
@@ -301,7 +318,9 @@ fn run_tests(
     let mut build = None;
     if !program.tests.is_empty() {
         if options.incremental {
-            build = Some(cache::compile(program, analysis, true, &binary, None)?);
+            build = Some(cache::compile(
+                program, analysis, true, &binary, None, false,
+            )?);
         } else {
             compile(program, analysis, true, &binary, None)?;
         }
@@ -479,6 +498,7 @@ fn test_engine(
     let mut report = if args.iter().any(|a| a == "--reuse-tests")
         && options.input.is_none()
         && options.replay.is_none()
+        && options.profile.is_none()
         && !options.trace
         && analysis.holes.is_empty()
         && !program.tests.is_empty()
@@ -487,6 +507,11 @@ fn test_engine(
     } else {
         execute_tests(source, program, analysis, &options, engine)?
     };
+    if engine != "native"
+        && let Some(data) = options.profile
+    {
+        report["reference_profile"] = json!(*data.borrow());
+    }
     if !analysis.holes.is_empty() && report.get("holes").is_none() {
         report["holes"] = json!(analysis.holes);
     }
@@ -585,6 +610,10 @@ fn test_options(args: &[String]) -> Result<TestOptions> {
         input: option(args, "--input")?
             .map(|s| serde_json::from_str(&s).map_err(|e| format!("invalid --input JSON: {e}")))
             .transpose()?,
+        profile: args
+            .iter()
+            .any(|a| a == "--profile")
+            .then(eval::Counter::default),
         incremental: args.iter().any(|a| a == "--incremental"),
         trace: args.iter().any(|arg| arg == "--trace"),
         shrink: !args.iter().any(|a| a == "--no-shrink"),
@@ -974,7 +1003,10 @@ fn execute() -> Result<i32> {
         report(&value, json_output);
         return Ok(0);
     }
+    let profile = args.iter().any(|a| a == "--profile");
+    let start = Instant::now();
     let project = project::Project::load(&path)?;
+    let loaded = Instant::now();
     let source = &project.source;
     progress.stage("Checking types and ownership");
     let (program, analysis) = match checked(source) {
@@ -986,6 +1018,7 @@ fn execute() -> Result<i32> {
             return Ok(1);
         }
     };
+    let checked_at = Instant::now();
     progress.stage(match command.as_str() {
         "lint" => "Linting bindings and effects",
         "fmt" => "Formatting source",
@@ -1084,9 +1117,17 @@ fn execute() -> Result<i32> {
                     false,
                     &output,
                     emit_c.as_deref(),
+                    profile,
                 )?)
             } else {
-                compile(&program, &analysis, false, &output, emit_c.as_deref())?;
+                compile_mode(
+                    &program,
+                    &analysis,
+                    false,
+                    &output,
+                    emit_c.as_deref(),
+                    profile,
+                )?;
                 None
             };
             if command == "run" {
@@ -1127,10 +1168,14 @@ fn execute() -> Result<i32> {
                 .filter(|(i, _)| i.abs_diff(d.line - 1) <= 2)
                 .map(|(i, line)| json!({"line":i+1,"source":line}))
                 .collect::<Vec<_>>();
-            json!({"revision":revision(source),"offset":offset,"line":d.line,"column":d.column,"context":lines,"function":program.functions.iter().find(|f|offset>=f.start && offset<f.end).map(|f|&f.name),"message":"Source context only; v0 does not record expression traces."})
+            json!({"revision":revision(source),"offset":offset,"line":d.line,"column":d.column,"context":lines,"function":program.functions.iter().find(|f|offset>=f.start && offset<f.end).map(|f|&f.name),"message":"Use test --filter NAME --trace for a reference execution trace."})
         }
         _ => return Err(format!("unknown command '{command}'; use keel --help")),
     };
+    if profile {
+        let end = Instant::now();
+        value["timing_us"] = json!({"load":(loaded-start).as_micros(),"parse_and_check":(checked_at-loaded).as_micros(),"command":(end-checked_at).as_micros(),"total":(end-start).as_micros()});
+    }
     project.annotate(&mut value);
     let failed = matches!(
         value["status"].as_str(),

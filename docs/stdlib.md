@@ -340,3 +340,13 @@ Test workers simulate each round serially in the same dispatch order.
 Use `--trace` on one test for task IDs and actions. Run [tasks.keel](../examples/tasks.keel)
 as an executable to exercise native threads. No task or borrowed reference
 can outlive the scope.
+
+## Vectorized counts
+
+`list.count(values: read List<Int>, needle: Int) -> Int` counts exact signed
+64-bit matches. `text.count_byte(text: read Text, byte: Int) -> Int` counts
+bytes in the UTF-8 representation. Values outside 0–255 trap with `byte_range`.
+Native builds select ARM64 NEON, SSE2 or scalar code at compile time and handle
+short or trailing elements without reading beyond the payload. The evaluator
+uses scalar operations. [scans.keel](../examples/scans.keel) includes an
+independent integer-counting loop.

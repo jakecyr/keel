@@ -1,0 +1,22 @@
+fn matches(items: read List<Int>, key: Int) -> Int {
+    return list.count(items, key)
+}
+
+property "vector lanes and tails" (xs in gen.list(min: -1, max: 2, length: 71), key in gen.int(min: -1, max: 2)) {
+    var count = 0
+    for x in xs {
+        if x == key { count = count + 1 }
+    }
+    assert matches(xs, key) == count
+}
+
+test "count bytes including UTF-8 continuation bytes" {
+    assert text.count_byte("🎵🎵🎵🎵🎵", 240) == 5
+    assert text.count_byte("0123456789abcdefa", 97) == 2
+    assert text.count_byte("", 0) == 0
+}
+
+fn main() {
+    let xs = [1, 2, 3, 1, 1]
+    assert matches(xs, 1) == 3
+}

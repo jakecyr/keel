@@ -264,6 +264,7 @@ impl Runner<'_> {
                     self.remaining(),
                     self.options.trace,
                     Some((v, &mut batch.reached)),
+                    self.options.profile.as_ref(),
                 ) {
                     Ok(events) => batch.trace = events,
                     Err(mut error) => {

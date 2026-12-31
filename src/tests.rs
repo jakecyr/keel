@@ -53,6 +53,7 @@ fn options() -> TestOptions {
         replay: None,
         trace: false,
         incremental: false,
+        profile: None,
         input: None,
         explicit_cases: false,
         shrink: true,
