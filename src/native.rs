@@ -59,6 +59,16 @@ fn number(value: i64) -> String {
         format!("INT64_C({value})")
     }
 }
+
+// Keep expressions which could fault or have side effects on the normal,
+// left-to-right path. In particular, negating INT64_MIN must still trap.
+fn literal_integer(value: &Expr) -> Option<i64> {
+    match &value.kind {
+        ExprKind::Int(n) => Some(*n),
+        ExprKind::Unary(op, inner) if op == "-" => literal_integer(inner)?.checked_neg(),
+        _ => None,
+    }
+}
 #[derive(Clone)]
 struct Value {
     name: String,
@@ -152,6 +162,28 @@ impl<'a> Emitter<'a> {
                 format!("(KText){{{}, {}, false}}", cstring(s), s.len()),
             ),
             ExprKind::List(values) => {
+                // A long sequence of inlined pushes can dominate C optimization.
+                // Share only the initializer. Each evaluation owns its copy.
+                if !values.is_empty()
+                    && let Some(items) = values
+                        .iter()
+                        .map(literal_integer)
+                        .collect::<Option<Vec<_>>>()
+                {
+                    let data = format!("literal_{}", self.next);
+                    writeln!(self.declarations, "    static const int64_t {data}[] = {{").unwrap();
+                    for chunk in items.chunks(16) {
+                        for item in chunk {
+                            write!(self.declarations, "{},", number(*item)).unwrap();
+                        }
+                        self.declarations.push('\n');
+                    }
+                    self.declarations.push_str("    };\n");
+                    return self.assign_temp(
+                        Type::ListInt,
+                        format!("k_list_copy({data}, {})", items.len()),
+                    );
+                }
                 let list = self.assign_temp(Type::ListInt, "k_list_new()".into());
                 for value in values {
                     let v = self.expr(value);

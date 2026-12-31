@@ -202,6 +202,50 @@ fn native_collection_growth_cleanup_and_early_returns() {
 }
 
 #[test]
+fn constant_list_initializers_are_private_and_dynamic_items_stay_ordered() {
+    let source = r#"
+        fn fresh() -> List<Int> { return [-9223372036854775808, -2, 9223372036854775807] }
+        fn next(state: edit List<Int>) -> Int {
+            let n = list.len(state)
+            list.push(edit state, n)
+            return n
+        }
+        test "independent storage" {
+            var first = fresh()
+            let second = fresh()
+            list.set(edit first, 0, 42)
+            list.push(edit first, 11)
+            assert list.len(second) == 3
+            assert list.at(second, 0) == -9223372036854775808
+            assert list.at(fresh(), 0) == -9223372036854775808
+            assert list.at(second, 1) == -2
+            assert list.at(second, 2) == 9223372036854775807
+        }
+        test "ordered" {
+            var state = []
+            let items = [next(edit state), -1, next(edit state)]
+            assert items == [0, -1, 1]
+            assert state == [0, 1]
+        }
+        test "overflow" { let bad = [0, -(-9223372036854775808)] }
+    "#;
+    let (program, analysis) = checked(source).unwrap();
+    let c = native::emit(&program, &analysis, true);
+    assert!(c.contains("k_list_copy(literal_"));
+    let report = test_engine(
+        source,
+        &program,
+        &analysis,
+        &["--engine".into(), "both".into()],
+    )
+    .unwrap();
+    assert_eq!(report["differential"]["status"], "TESTED", "{report}");
+    assert_eq!(report["tests"][0]["status"], "TESTED");
+    assert_eq!(report["tests"][1]["status"], "TESTED");
+    assert_eq!(report["tests"][2]["failure"]["kind"], "overflow");
+}
+
+#[test]
 fn deduplication_matches_independent_reference_over_generated_lists() {
     let mut source = include_str!("../examples/collections.keel").to_string();
     source.push_str("\ntest \"independent generated list oracle\" {\n");

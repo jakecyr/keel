@@ -108,15 +108,19 @@ static void k_list_push(KList *list, int64_t value) {
     }
     list->ptr[list->len++] = value;
 }
-static KList k_list_clone(KList list) {
+static KList k_list_copy(const int64_t *values, size_t count) {
     KList out = {0};
-    if (list.len) {
-        out.ptr = malloc(list.len * sizeof(int64_t));
+    if (count) {
+        if (count > SIZE_MAX / sizeof(int64_t)) k_fail("allocation_limit", 0);
+        out.ptr = malloc(count * sizeof(int64_t));
         if (!out.ptr) k_fail("allocation_failed", 0);
-        memcpy(out.ptr, list.ptr, list.len * sizeof(int64_t)); out.len = list.len; out.cap = list.len;
+        memcpy(out.ptr, values, count * sizeof(int64_t));
+        out.len = count;
+        out.cap = count;
     }
     return out;
 }
+static KList k_list_clone(KList list) { return k_list_copy(list.ptr, list.len); }
 static int64_t k_list_len(KList list) { return (int64_t)list.len; }
 static KOption k_some(int64_t value) { return (KOption){true, value}; }
 static KOption k_none(void) { return (KOption){0}; }
