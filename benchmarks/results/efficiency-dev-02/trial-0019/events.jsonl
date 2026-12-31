@@ -1,4 +1,4 @@
-{"type":"thread.started","thread_id":"01a0fff1-62f9-7a60-ae65-02216b6281ca"}
+{"type":"thread.started","thread_id":"[session---------------------------]"}
 {"type":"turn.started"}
 {"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll check the documented `text.parse_int` behavior, apply the revision-bound edit, and run the workflow validation.\n"}}
 {"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc './keel api text.parse_int --json'","aggregated_output":"","exit_code":null,"status":"in_progress"}}

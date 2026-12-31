@@ -23,7 +23,7 @@
     "workspace-write",
     "--skip-git-repo-check",
     "-C",
-    "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-3v_qg0g0",
+    "[temporary-workspace----------------------------------------------------------]",
     "--model",
     "gpt-6-astra",
     "-c",
@@ -33,7 +33,7 @@
   "events": [
     {
       "type": "thread.started",
-      "thread_id": "01a0fff2-3991-7c22-b544-e7e291fef4b9"
+      "thread_id": "[session---------------------------]"
     },
     {
       "type": "turn.started"
@@ -107,7 +107,7 @@
         "id": "item_3",
         "type": "command_execution",
         "command": "/bin/zsh -lc './keel edit . --request request.json --json'",
-        "aggregated_output": "{\n  \"base_revision\": \"r50728f96c08be0ba\",\n  \"evidence\": null,\n  \"file\": \"/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-3v_qg0g0/solution.keel\",\n  \"message\": \"Function bodies replaced atomically; interfaces, contracts, and test source preserved.\",\n  \"revision\": \"rddc5fabf2bb4b4f7\",\n  \"status\": \"APPLIED\",\n  \"target\": \"fn:is_fresh\",\n  \"targets\": [\n    \"is_fresh\"\n  ]\n}\n",
+        "aggregated_output": "{\n  \"base_revision\": \"r50728f96c08be0ba\",\n  \"evidence\": null,\n  \"file\": \"[temporary-workspace------------------------------------------------------------------]/solution.keel\",\n  \"message\": \"Function bodies replaced atomically; interfaces, contracts, and test source preserved.\",\n  \"revision\": \"rddc5fabf2bb4b4f7\",\n  \"status\": \"APPLIED\",\n  \"target\": \"fn:is_fresh\",\n  \"targets\": [\n    \"is_fresh\"\n  ]\n}\n",
         "exit_code": 0,
         "status": "completed"
       }
@@ -153,7 +153,7 @@
       }
     }
   ],
-  "events_sha256": "bd357325f38a66a2a604c47658a5442f354dca1b67f66d574e712352a44d54d5",
+  "events_sha256": "f4b55a5476e7570c09d4a378954ddd8a5240898dde2d1dc25e2f07f0cde5dcf0",
   "stderr": "",
   "error": null,
   "elapsed_seconds": 23.110080750004272,
@@ -259,5 +259,9 @@
     "token budget exceeded"
   ],
   "accepted": false,
-  "integrity_sha256": "6a771f0890693e4ec293ff4681622bbea9bfc45035df87821d19bf7c6f484020"
+  "publication_redactions": {
+    "original_record_sha256": "6a771f0890693e4ec293ff4681622bbea9bfc45035df87821d19bf7c6f484020",
+    "original_events_sha256": "bd357325f38a66a2a604c47658a5442f354dca1b67f66d574e712352a44d54d5"
+  },
+  "integrity_sha256": "527e23efea01fafffc81de5c5f64602bb95f1868850570a5359fd56f3a3cc08d"
 }

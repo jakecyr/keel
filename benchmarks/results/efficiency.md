@@ -1,7 +1,7 @@
 # Keel workflow efficiency experiments
 
 These are exploratory **Keel-versus-Keel workflow** measurements, not a new
-cross-language economic result. The [original pilot](README.md) remains unchanged.
+cross-language economic result. The [original pilot](README.md) retains the same results.
 All live trials below used the pinned `gpt-6-astra` argument, 180 seconds and
 32,000 reported input + output tokens per trial. Cached input is included once;
 failed and over-budget attempts remain in totals. Actual dollar costs and enforced
@@ -115,15 +115,15 @@ no inference. The original 12-trial cross-language pilot is retained separately.
 ## Reproduce and extend
 
 Use [the experiment instructions](../README.md#iterate-on-keel-agent-efficiency).
-Reports and trial records are immutable. Every executed run stores its exact prompts,
-raw events, source artifacts, independent oracle evidence, compiler hash, environment,
-and harness source snapshot. The snapshot captures the scorer used at execution;
-a later hardening change requires a new plan, not rewritten historical evidence.
+Each run records prompts, events, source artifacts, independent oracle evidence,
+the compiler hash, environment and harness source snapshot. Published copies
+use [documented redactions](README.md#public-redactions) for local directories
+and session IDs. Use the frozen scorer to reproduce the registered results.
+Changes to the scorer require a new plan.
 
 The current scorer requires the exact `assertion_failure` diagnostic in both engines
 for mutation credit. Round 02 was also inspected against this stricter condition:
-all recorded mutant kills were actual assertion failures. Existing evidence was
-preserved unchanged.
+all recorded mutant kills were actual assertion failures.
 
 These are public small tasks in a mutable development working tree. The model backend
 identity and all inherited provider defaults are not independently attested. Prompt

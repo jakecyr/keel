@@ -1,0 +1,44 @@
+// Compare a bounded queue against a separate integer occupancy model.
+struct Batch { items: List<Int>, enabled: Bool }
+
+fn total(batch: read Batch) -> Int {
+    if !Batch.enabled(batch) { return 0 }
+    var sum = 0
+    for item in Batch.items(batch) { sum = sum + item }
+    return sum
+}
+
+property "addition order" (batch in gen.record(Batch, gen.list(min: -100, max: 100, length: 16), gen.bool()), extra in gen.int(min: -10, max: 10)) {
+    let items = Batch.items(batch)
+    var reverse = extra
+    var i = list.len(items)
+    while i > 0 {
+        i = i - 1
+        reverse = reverse + list.at(items, i)
+    }
+    if Batch.enabled(batch) { assert total(batch) + extra == reverse }
+    else { assert total(batch) == 0 }
+}
+
+// 0 removes one item if available. 1 adds one if there is space.
+model "capacity two" (ops in gen.list(min: 0, max: 1, length: 5)) reaches("full", "drained") {
+    var items = []
+    var count = 0
+    for op in ops {
+        if op == 1 {
+            if list.len(items) < 2 { list.push(edit items, 1) }
+            if count < 2 { count = count + 1 }
+        } else {
+            if list.len(items) == 1 { items = [] }
+            else { if list.len(items) == 2 { items = [1] } }
+            if count > 0 {
+                count = count - 1
+                if count == 0 { test.reach("drained") }
+            }
+        }
+        assert list.len(items) == count
+        if count == 2 { test.reach("full") }
+    }
+}
+
+fn main() {}

@@ -193,7 +193,11 @@ Pass child Keel runtime grants explicitly in argv, and keep generated ability
 binaries separate from workers authorized to read API credentials. Captured
 process output can include private data; do not blindly expose it in a browser.
 
-`clock.millis` requires `clock.read` and `--allow-clock=monotonic`.
+In applications, `clock.millis` requires `clock.read` and `--allow-clock=monotonic`.
+In tests and properties, `with clock(START_MS)` supplies a simulated clock in
+both engines. Only that test body can call `test.advance_clock(delta: Int) -> Unit`.
+The start and delta must be nonnegative. Each case resets time, and overflow traps.
+See [simulated time](language.md#simulated-time).
 `fs.write_text` requires `fs.write` and `--allow-write=PATH`, accepts at most
 1 MiB of Text, uses a 0600 sibling temporary file, and atomically renames it over
 the destination. It does not create parent directories or promise fsync crash
@@ -272,3 +276,87 @@ tests is sampled evidence, not production certification or formal proof.
 Remaining application-library work is tracked in [issue #1](https://github.com/jakecyr/keel/issues/1).
 
 See [local validation evidence](stdlib-validation.md) for test scope and WebSocket version checks.
+
+## Isolated test services
+
+Add a comma-separated `with` clause before a test or property body, for example
+`with env, fs, net, stdout, clock(0)`. The named services start empty for each
+case, shrink attempt and replay. Functions still declare effects. Only the test
+body can call the fixture controls. Both engines route the corresponding ordinary
+calls, including nested calls, to case-local state. No host grants are needed.
+
+| Fixture | Test controls | Behavior |
+| --- | --- | --- |
+| fs | `test.file(path, text)`, `test.deny_write(path)` | Exact text keys. `fs.read_text` sees seeded and written files. Denied writes return `Err("write denied")` and preserve contents. |
+| env | `test.set_env(name, text)` | `env.get` sees only explicitly set keys. |
+| stdout | `test.stdout() -> Text` | Captured `io.println` bytes including line breaks, without clearing the buffer. |
+| net | `test.reply(method, address, body, answer)`, `test.post_reply(url, body, bearer, answer)` | Consume one expected exchange per valid request, in order. No external traffic. |
+
+Controls take read-only Text arguments except for the last reply argument, a
+read-only `Result<Text, Text>`. Use `result.text_ok(http.response(200, "ok"))`
+for an HTTP response or `result.text_err("offline")` for a transport error.
+Match GET with an empty body, POST with exact JSON text (use `post_reply` for
+a bearer), WS with URL and payload, TCP or UDP with `host:port` and payload.
+These fixtures replace transport. They do not simulate DNS, TLS, URL policy,
+kernel path resolution or file permissions. A missing, mismatched or unconsumed
+exchange fails without printing its contents. See [offline.keel](../examples/offline.keel).
+
+Limits per case include 128 file keys, 128 variable names, 128 queued replies
+in total, 1 MiB per field, 4 MiB of cumulative fixture copies and 1 MiB of output.
+Exceeding a fixture resource budget gives UNKNOWN.
+
+## Scoped, resumable tasks
+
+Use `task.scope(input, step, width, budget, seed, edit output)` for bounded
+work that can yield or cancel. Pass two different integer lists. Declare
+`enum Step { Yield(Int), Done(Int), Cancel(Text) }` and a pure worker
+`fn step(id: Int, state: Int) -> Step`. The initial state comes from
+`input[id]`. Yield requeues the next state. Done provides the final value.
+Cancel returns its error to the caller after the current group joins.
+
+On success the call returns `result.ok(steps)` and replaces output in input
+order. On error output stays unchanged. Width is 1–4, budget is 0–100000
+worker calls, and input holds at most 4096 tasks. Seed sets the initial
+shuffle. The native executable runs concurrent workers. Both test engines
+use deterministic scheduling. A step must return to observe cancellation.
+
+The declared action enum can have any name with the three variants in the
+order shown. Workers may allocate and use local mutation. Their only inputs
+are the original zero-based index and current state. The output argument
+requires an exclusive edit borrow. Effects and aliased input/output fail
+static checking.
+
+A seeded Fisher-Yates shuffle uses xorshift64 with seed zero mapped to one.
+Each round removes up to width tasks from the queue, bounded by remaining
+steps. After the round, yielded tasks go to the back in dispatch order.
+The first cancellation in that order wins, even when another worker finishes
+earlier. Invalid limits return `Err("invalid task limits")`. Pending work
+with no remaining budget returns `Err("task step budget exhausted")`.
+The step budget is logical time. It cannot interrupt a nonreturning step.
+The external test timeout still applies. A trap terminates the native process.
+
+Application builds use joined pthreads and avoid nested thread creation.
+Test workers simulate each round serially in the same dispatch order.
+Use `--trace` on one test for task IDs and actions. Run [tasks.keel](../examples/tasks.keel)
+as an executable to exercise native threads. No task or borrowed reference
+can outlive the scope.
+
+## Vectorized counts
+
+`list.count(values: read List<Int>, needle: Int) -> Int` counts exact signed
+64-bit matches. `text.count_byte(text: read Text, byte: Int) -> Int` counts
+bytes in the UTF-8 representation. Values outside 0–255 trap with `byte_range`.
+Native builds select ARM64 NEON, SSE2 or scalar code at compile time and handle
+short or trailing elements without reading beyond the payload. The evaluator
+uses scalar operations. [scans.keel](../examples/scans.keel) includes an
+independent integer-counting loop.
+
+### Ordered integer lists
+
+`list.sort(edit xs)` sorts ascending in place. `list.reverse(edit xs)` reverses
+in place. Both require exclusive mutable access. `list.sum(xs)` adds from left
+to right with checked overflow and returns zero for an empty list.
+`list.lower_bound(xs, key)` takes an **ascending** list and returns the first
+index with a value at least the key, or the list length. It takes logarithmic
+time and does not check ordering. Use `list.get` at the result when the key
+may be absent. Use `list.contains` on unsorted inputs.

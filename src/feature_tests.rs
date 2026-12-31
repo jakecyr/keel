@@ -202,6 +202,50 @@ fn native_collection_growth_cleanup_and_early_returns() {
 }
 
 #[test]
+fn constant_list_initializers_are_private_and_dynamic_items_stay_ordered() {
+    let source = r#"
+        fn fresh() -> List<Int> { return [-9223372036854775808, -2, 9223372036854775807] }
+        fn next(state: edit List<Int>) -> Int {
+            let n = list.len(state)
+            list.push(edit state, n)
+            return n
+        }
+        test "independent storage" {
+            var first = fresh()
+            let second = fresh()
+            list.set(edit first, 0, 42)
+            list.push(edit first, 11)
+            assert list.len(second) == 3
+            assert list.at(second, 0) == -9223372036854775808
+            assert list.at(fresh(), 0) == -9223372036854775808
+            assert list.at(second, 1) == -2
+            assert list.at(second, 2) == 9223372036854775807
+        }
+        test "ordered" {
+            var state = []
+            let items = [next(edit state), -1, next(edit state)]
+            assert items == [0, -1, 1]
+            assert state == [0, 1]
+        }
+        test "overflow" { let bad = [0, -(-9223372036854775808)] }
+    "#;
+    let (program, analysis) = checked(source).unwrap();
+    let c = native::emit(&program, &analysis, true);
+    assert!(c.contains("k_list_copy(literal_"));
+    let report = test_engine(
+        source,
+        &program,
+        &analysis,
+        &["--engine".into(), "both".into()],
+    )
+    .unwrap();
+    assert_eq!(report["differential"]["status"], "TESTED", "{report}");
+    assert_eq!(report["tests"][0]["status"], "TESTED");
+    assert_eq!(report["tests"][1]["status"], "TESTED");
+    assert_eq!(report["tests"][2]["failure"]["kind"], "overflow");
+}
+
+#[test]
 fn deduplication_matches_independent_reference_over_generated_lists() {
     let mut source = include_str!("../examples/collections.keel").to_string();
     source.push_str("\ntest \"independent generated list oracle\" {\n");
@@ -226,9 +270,55 @@ fn deduplication_matches_independent_reference_over_generated_lists() {
     assert_eq!(evaluate(&source)["status"], "TESTED");
 }
 
+// Include partial blocks, high bits, every lane, and both ends of Int.
+// Grow the list so initialized length and buffer capacity can differ.
+const SEARCH_BOUNDARIES: &str = r#"
+    test "list membership at block boundaries" {
+        var values = []
+        var n = 0
+        while n <= 70 {
+            assert !list.contains(values, -1)
+            assert !list.contains(values, 0)
+            assert !list.contains(values, 4294967296 + n)
+            var j = 0
+            while j < n {
+                assert list.contains(values, 4294967296 + j)
+                j = j + 1
+            }
+            list.push(edit values, 4294967296 + n)
+            n = n + 1
+        }
+        list.set(edit values, 4, -9223372036854775808)
+        list.set(edit values, 35, 9223372036854775807)
+        assert list.contains(values, -9223372036854775808)
+        assert list.contains(values, 9223372036854775807)
+        assert !list.contains(values, 4294967300)
+        assert !list.contains(values, 4294967331)
+    }
+    property "test clock isolation" (delta in gen.int(min: 0, max: 500)) with clock(42) {
+        assert clock.millis() == 42
+        test.advance_clock(delta)
+        assert clock.millis() == 42 + delta
+    }
+"#;
+
+#[test]
+fn native_search_matches_reference_at_block_boundaries() {
+    let (p, a) = checked(SEARCH_BOUNDARIES).unwrap();
+    let report = test_engine(
+        SEARCH_BOUNDARIES,
+        &p,
+        &a,
+        &["--engine".into(), "both".into()],
+    )
+    .unwrap();
+    assert_eq!(report["status"], "TESTED", "{report}");
+}
+
 #[test]
 fn collections_and_results_under_native_memory_sanitizers() {
     let mut source = include_str!("../examples/collections.keel").to_string();
+    source.push_str(SEARCH_BOUNDARIES);
     source.push_str(r#"
         fn pass(items: take List<Int>) -> List<Int> { return items }
         fn change(items: edit List<Int>) { items = [1, 2, 3] }
@@ -243,6 +333,10 @@ fn collections_and_results_under_native_memory_sanitizers() {
                 let original = pass(take items)
                 items = list.clone(original)
                 change(edit items)
+                list.reverse(edit items)
+                list.sort(edit items)
+                assert list.sum(items) == 6
+                assert list.lower_bound(items, 2) == 1
                 for n in list.clone(items) { assert n > 0 }
                 var failure = result.err(text.from_int(index))
                 failure = result.err(text.clone("replacement"))
@@ -280,12 +374,39 @@ fn collections_and_results_under_native_memory_sanitizers() {
     // Sanitizer initialization on hosted Intel macOS is much slower than an
     // ordinary native test. Keep the same assertions and a bounded deadline.
     limits.timeout_ms = 10_000;
-    for index in 0..program.tests.len() {
+    for (index, test) in program.tests.iter().enumerate() {
         let (state, failure) = run_worker(&binary, index, &limits, None).unwrap();
-        assert_eq!(
-            state, "TESTED",
-            "{}: {failure:?}",
-            program.tests[index].name
-        );
+        assert_eq!(state, "TESTED", "{}: {failure:?}", test.name);
     }
+}
+
+#[test]
+fn ordered_operations_match_and_preserve_checked_semantics() {
+    let source = include_str!("../examples/ordered.keel");
+    let (p, a) = checked(source).unwrap();
+    let args = [
+        "--engine".into(),
+        "both".into(),
+        "--cases".into(),
+        "200".into(),
+    ];
+    let report = test_engine(source, &p, &a, &args).unwrap();
+    assert_eq!(report["status"], "TESTED", "{report}");
+    let source = r#"test "early overflow" { let xs = [9223372036854775807, 1, -1] assert list.sum(xs) == 0 }"#;
+    let (p, a) = checked(source).unwrap();
+    let report = test_engine(source, &p, &a, &args).unwrap();
+    assert_eq!(
+        report["tests"][0]["failure"]["kind"], "overflow",
+        "{report}"
+    );
+    assert_eq!(report["differential"]["mismatches"], json!([]));
+    rejected("fn f() { let xs = [1] list.sort(edit xs) }", "immutable");
+    rejected(
+        "fn f(xs: read List<Int>) { list.reverse(edit xs) }",
+        "immutable",
+    );
+    rejected(
+        "fn f() { var xs = [1] for x in xs { list.sort(edit xs) } }",
+        "borrow_conflict",
+    );
 }

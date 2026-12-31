@@ -522,3 +522,270 @@ fn context_retains_bootstrap_help_when_project_file_does_not_parse() {
             .contains("main.keel")
     );
 }
+
+#[test]
+fn compact_inspection_and_planning_are_offline_and_revision_bound() {
+    let work = Work::new();
+    work.json(".", &["init", "app", "--json"], true);
+    let full = work.json_mode("app", &["agent", "context", ".", "--json"], true, true);
+    let small = work.json_mode(
+        "app",
+        &["agent", "context", ".", "--compact", "--json"],
+        true,
+        true,
+    );
+    assert_eq!(small["revision"], full["context"]["revision"]);
+    assert!(small.to_string().len() * 4 < full.to_string().len());
+    assert_eq!(small["function_count"], 2);
+    assert_eq!(small["test_count"], 1);
+    let focused = work.json_mode(
+        "app",
+        &[
+            "agent",
+            "context",
+            ".",
+            "--compact",
+            "--symbol",
+            "greet",
+            "--max-chars",
+            "3",
+            "--json",
+        ],
+        true,
+        true,
+    );
+    assert_eq!(focused["affected_tests"], json!(["greeting"]));
+    assert_eq!(
+        focused["function"]["source"]
+            .as_str()
+            .unwrap()
+            .chars()
+            .count(),
+        3
+    );
+    assert_eq!(focused["incomplete"], true);
+    let plan = work.json_mode(
+        "app",
+        &["test", "--list", "--affected-by", "greet", "--json"],
+        true,
+        true,
+    );
+    assert_eq!(plan["status"], "PLANNED");
+    assert_eq!(plan["executed"], 0);
+    assert_eq!(plan["tests"][0]["name"], "greeting");
+    let none = work.json_mode(
+        "app",
+        &["test", "--list", "--filter", "missing", "--json"],
+        false,
+        true,
+    );
+    assert_eq!(none["status"], "UNKNOWN");
+    work.json_mode(
+        "app",
+        &["test", "--list", "--cases", "1", "--json"],
+        false,
+        true,
+    );
+    let refs = work.json_mode(
+        ".",
+        &["agent", "search", "list.count", "--json"],
+        true,
+        true,
+    );
+    assert!(refs["matches"].as_u64().unwrap() > 0);
+    work.json_mode(".", &["agent", "search", "--json"], false, true);
+}
+
+#[test]
+fn verification_requires_the_whole_fresh_suite_and_keeps_failures() {
+    let work = Work::new();
+    work.json(".", &["init", "app", "--json"], true);
+    let args = ["verify", "--summary", "--json"];
+    let good = work.json("app", &args, true);
+    assert_eq!(good["status"], "TESTED");
+    assert_eq!(good["summary"]["passed"], 1);
+    assert_eq!(good["differential"]["reference"]["summary"]["passed"], 1);
+    assert_eq!(good["summary"]["cached"], 0);
+    assert_eq!(good["tests"], json!([]));
+    for flag in ["--filter", "--reuse-tests", "--engine", "--incremental"] {
+        work.json("app", &["verify", flag, "--json"], false);
+    }
+    work.write(
+        "app/tests/acceptance.keel",
+        "test \"fails\" { assert 1 == 2 }\n",
+    );
+    let failed = work.json("app", &args, false);
+    assert_eq!(failed["tests"][0]["name"], "fails");
+    assert!(failed["tests"][0]["failure"].is_object());
+    work.write("app/tests/acceptance.keel", "");
+    let empty = work.json("app", &args, false);
+    assert_eq!(empty["status"], "UNKNOWN");
+    work.write(
+        "app/tests/acceptance.keel",
+        "    test \"format\" { assert true }\n",
+    );
+    let dirty = work.json_mode("app", &args, false, true);
+    assert_eq!(dirty["executed"], 0);
+    assert_eq!(dirty["format_required"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn package_previews_reject_drift_and_leave_inputs_intact() {
+    let work = Work::new();
+    work.json(".", &["init", "app", "--json"], true);
+    let lib = "package tally { pub fn total(xs: read List<Int>) -> Int { return list.sum(xs) } }\n";
+    work.write("app/vendor/tally.keel", lib);
+    let old = work.read("app/keel.json");
+    let preview = work.json_mode(
+        "app",
+        &[
+            "pkg",
+            "add",
+            "tally",
+            "vendor/tally.keel",
+            "--dry-run",
+            "--json",
+        ],
+        true,
+        true,
+    );
+    assert_eq!(preview["status"], "PREVIEW");
+    assert_eq!(work.read("app/keel.json"), old);
+    assert!(!work.path("app/keel.lock").exists());
+    work.json(
+        "app",
+        &["pkg", "add", "tally", "../outside.keel", "--json"],
+        false,
+    );
+    work.json(
+        "app",
+        &["pkg", "add", "wrong", "vendor/tally.keel", "--json"],
+        false,
+    );
+    let added = work.json(
+        "app",
+        &["pkg", "add", "tally", "vendor/tally.keel", "--json"],
+        true,
+    );
+    assert_eq!(added["after"], preview["after"]);
+    let lock = work.read("app/keel.lock");
+    work.write(
+        "app/vendor/tally.keel",
+        &format!("{lib}// reviewed change\n"),
+    );
+    work.json("app", &["pkg", "add", "stats", "--json"], false);
+    work.json("app", &["check", "--json"], false);
+    let changed = work.json(
+        "app",
+        &["pkg", "update", "tally", "--dry-run", "--json"],
+        true,
+    );
+    assert_ne!(changed["before"], changed["after"]);
+    assert_eq!(work.read("app/keel.lock"), lock);
+    work.json("app", &["pkg", "update", "tally", "--json"], true);
+    work.json("app", &["pkg", "remove", "tally", "--json"], true);
+    assert!(work.path("app/vendor/tally.keel").is_file());
+    let mut config: Value = serde_json::from_str(&old).unwrap();
+    config["toolchain"] = json!("999.0.0");
+    work.write("app/keel.json", &config.to_string());
+    assert!(
+        work.json("app", &["check", "--json"], false)["message"]
+            .as_str()
+            .unwrap()
+            .contains("toolchain_mismatch")
+    );
+}
+
+#[test]
+fn bundled_packages_are_pinned_searchable_and_checked_by_both_engines() {
+    let work = Work::new();
+    let found = work.json_mode(".", &["pkg", "search", "median", "--json"], true, true);
+    assert_eq!(found["catalog"][0]["name"], "stats");
+    work.json(".", &["init", "app", "--json"], true);
+    for name in ["ordered", "stats"] {
+        work.json_mode(
+            ".",
+            &["pkg", "add", name, "--project", "app", "--json"],
+            true,
+            true,
+        );
+    }
+    work.write(
+        "app/tests/acceptance.keel",
+        r#"test "use packages" {
+    let xs = [3, 2, 3, 1]
+    assert stats.min(xs) == option.some(1)
+    assert stats.max(xs) == option.some(3)
+    assert stats.lower_median(xs) == option.some(2)
+    assert stats.min([]) == option.none()
+    assert stats.lower_median([]) == option.none()
+    let unique = ordered.unique(xs)
+    assert unique == [1, 2, 3]
+    assert ordered.contains(unique, 3)
+    assert !ordered.contains(unique, 4)
+    assert ordered.frequency([1, 2, 2, 3], 2) == 2
+    assert xs == [3, 2, 3, 1]
+}
+"#,
+    );
+    let why = work.json_mode("app", &["pkg", "why", "stats", "--json"], true, true);
+    assert_eq!(why["packages"][0]["used_by"], json!(["test:use packages"]));
+    work.json("app", &["verify", "--json"], true);
+    let original = work.read("app/keel.lock");
+    work.json("app", &["pkg", "remove", "stats", "--json"], false);
+    assert_eq!(original, work.read("app/keel.lock"));
+}
+
+#[test]
+fn native_benchmark_has_a_budget_and_denies_host_access() {
+    let work = Work::new();
+    work.json(".", &["init", "app", "--json"], true);
+    let measured = work.json("app", &["bench", "--samples", "2", "--json"], true);
+    assert_eq!(measured["samples_us"].as_array().unwrap().len(), 2);
+    assert_eq!(measured["status"], "MEASURED");
+    assert_eq!(measured["agent_efficiency"], "UNKNOWN");
+    assert_eq!(
+        measured["stdout_sha256"],
+        "ea2e7f6c473807bdb504b6007a4ba8223247d9e677396dbdf355ebc9a2dce07e"
+    );
+    let exceeded = work.json(
+        "app",
+        &["bench", "--samples", "1", "--max-median-us", "0", "--json"],
+        false,
+    );
+    assert_eq!(exceeded["status"], "FAILED");
+    work.json_mode("app", &["bench", "--samples", "0", "--json"], false, true);
+    work.write("host.keel", "fn main() effects { env.read } {}\n");
+    let denied = work.json_mode(".", &["bench", "host.keel", "--json"], false, true);
+    assert!(denied["message"].as_str().unwrap().contains("io.stdout"));
+}
+
+#[test]
+fn workspace_results_keep_success_failure_and_missing_evidence_separate() {
+    let work = Work::new();
+    for name in ["one", "two"] {
+        work.json(".", &["init", name, "--json"], true);
+    }
+    let verify = ["verify", "--workspace", "--summary", "--json"];
+    let manifest = "keel.workspace.json";
+    work.write(manifest, r#"{"schema":1,"members":["one","two"]}"#);
+    assert_eq!(
+        work.json(".", &verify, true)["members"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    work.write("one/tests/acceptance.keel", "");
+    let unknown = work.json(".", &verify, false);
+    assert_eq!(unknown["status"], "UNKNOWN");
+    assert_eq!(unknown["members"][1]["result"]["status"], "TESTED");
+    work.write("two/src/main.keel", "fn broken(");
+    let bad = work.json(".", &verify, false);
+    assert_eq!(bad["status"], "FAILED");
+    assert_eq!(bad["members"][0]["result"]["status"], "UNKNOWN");
+    for names in [json!([]), json!(["one", "./one"]), json!(["../outside"])] {
+        work.write(manifest, &json!({"schema":1,"members":names}).to_string());
+        work.json_mode(".", &verify, false, true);
+    }
+}

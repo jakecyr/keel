@@ -12,6 +12,18 @@ pub fn builtin(name: &str) -> Option<Signature> {
     use Mode::*;
     use Type::*;
     let (params, result, effects) = match name {
+        "task.scope" => (
+            vec![
+                (ListInt, Read),
+                (Unit, Worker),
+                (Int, Value),
+                (Int, Value),
+                (Int, Value),
+                (ListInt, Edit),
+            ],
+            ResultIntText,
+            vec![],
+        ),
         "result.text_ok" | "result.text_err" => (vec![(Text, Take)], ResultTextText, vec![]),
         "json.parse" => (vec![(Text, Read)], ResultTextText, vec![]),
         "json.get" | "json.text" | "dotenv.get" | "http.query" | "http.header" => {
@@ -55,6 +67,21 @@ pub fn builtin(name: &str) -> Option<Signature> {
             ResultIntText,
             vec!["process.exec".into()],
         ),
+        "test.file" => (vec![(Text, Read); 2], Unit, vec!["test.fs".into()]),
+        "test.deny_write" => (vec![(Text, Read)], Unit, vec!["test.fs".into()]),
+        "test.set_env" => (vec![(Text, Read); 2], Unit, vec!["test.env".into()]),
+        "test.stdout" => (vec![], Text, vec!["test.stdout".into()]),
+        "test.reply" | "test.post_reply" => (
+            vec![
+                (Text, Read),
+                (Text, Read),
+                (Text, Read),
+                (ResultTextText, Read),
+            ],
+            Unit,
+            vec!["test.net".into()],
+        ),
+        "test.advance_clock" => (vec![(Int, Value)], Unit, vec!["test.clock".into()]),
         "clock.millis" => (vec![], Int, vec!["clock.read".into()]),
         "env.get" => (vec![(Text, Read)], ResultTextText, vec!["env.read".into()]),
         "http.get" => (
@@ -85,6 +112,8 @@ pub fn builtin(name: &str) -> Option<Signature> {
         ),
         "text.clone" => (vec![(Text, Read)], Text, vec![]),
         "text.concat" => (vec![(Text, Read), (Text, Read)], Text, vec![]),
+        "text.count_byte" => (vec![(Text, Read), (Int, Value)], Int, vec![]),
+        "list.count" => (vec![(ListInt, Read), (Int, Value)], Int, vec![]),
         "text.len" => (vec![(Text, Read)], Int, vec![]),
         "text.from_int" => (vec![(Int, Value)], Text, vec![]),
         "text.parse_int" => (vec![(Text, Read)], ResultIntText, vec![]),
@@ -93,6 +122,9 @@ pub fn builtin(name: &str) -> Option<Signature> {
         "list.len" => (vec![(ListInt, Read)], Int, vec![]),
         "list.get" => (vec![(ListInt, Read), (Int, Value)], OptionInt, vec![]),
         "list.at" => (vec![(ListInt, Read), (Int, Value)], Int, vec![]),
+        "list.sort" | "list.reverse" => (vec![(ListInt, Edit)], Unit, vec![]),
+        "list.lower_bound" => (vec![(ListInt, Read), (Int, Value)], Int, vec![]),
+        "list.sum" => (vec![(ListInt, Read)], Int, vec![]),
         "list.contains" => (vec![(ListInt, Read), (Int, Value)], Bool, vec![]),
         "list.push" => (vec![(ListInt, Edit), (Int, Value)], Unit, vec![]),
         "list.set" => (
@@ -129,6 +161,43 @@ pub struct Hole {
 pub struct Analysis {
     pub holes: Vec<Hole>,
     pub calls: BTreeMap<String, BTreeSet<String>>,
+    pub reused_declarations: usize,
+}
+
+pub struct Previous<'a> {
+    pub source: &'a str,
+    pub program: &'a Program,
+    pub analysis: &'a Analysis,
+}
+
+impl Previous<'_> {
+    // Bodies are checked against declared signatures, never inferred facts
+    // about a callee's implementation. Require identical headers (including
+    // contracts) in order. Holes carry absolute offsets, so don't reuse them.
+    fn compatible(&self, source: &str, program: &Program) -> bool {
+        self.analysis.holes.is_empty()
+            && self.program.types == program.types
+            && self.program.functions.len() == program.functions.len()
+            && self
+                .program
+                .functions
+                .iter()
+                .zip(&program.functions)
+                .all(|(old, new)| {
+                    old.name == new.name
+                        && self.source[old.start..old.body_start]
+                            == source[new.start..new.body_start]
+                })
+    }
+}
+
+impl Analysis {
+    fn reuse(&mut self, previous: &Analysis, name: &str) {
+        if let Some(calls) = previous.calls.get(name) {
+            self.calls.insert(name.to_owned(), calls.clone());
+        }
+        self.reused_declarations += 1;
+    }
 }
 #[derive(Clone)]
 struct Binding {
@@ -138,7 +207,8 @@ struct Binding {
     moved: bool,
 }
 type Env = BTreeMap<String, Binding>;
-pub fn check(source: &str, program: &Program) -> DResult<Analysis> {
+pub fn check(source: &str, program: &Program, previous: Option<Previous<'_>>) -> DResult<Analysis> {
+    let previous = previous.filter(|old| old.compatible(source, program));
     let mut signatures = BTreeMap::new();
     for f in &program.functions {
         if [
@@ -152,6 +222,14 @@ pub fn check(source: &str, program: &Program) -> DResult<Analysis> {
                 f.start,
                 "name",
                 "reserved function name",
+            ));
+        }
+        if program.data_op(&f.name).is_some() {
+            return Err(Diagnostic::new(
+                source,
+                f.start,
+                "duplicate_name",
+                "function conflicts with a struct constructor",
             ));
         }
         if signatures
@@ -204,6 +282,7 @@ pub fn check(source: &str, program: &Program) -> DResult<Analysis> {
     }
     let mut c = Checker {
         source,
+        program,
         signatures,
         analysis: Analysis::default(),
         function: String::new(),
@@ -211,16 +290,31 @@ pub fn check(source: &str, program: &Program) -> DResult<Analysis> {
         result: Type::Unit,
         in_contract: false,
         in_test: false,
+        targets: &[],
         reads: BTreeSet::new(),
         edits: BTreeSet::new(),
     };
-    for f in &program.functions {
+    for (index, f) in program.functions.iter().enumerate() {
+        if let Some(old) = &previous {
+            let prior = &old.program.functions[index];
+            if old.source[prior.body_start..prior.end] == source[f.body_start..f.end] {
+                c.analysis.reuse(old.analysis, &f.name);
+                continue;
+            }
+        }
         c.function = f.name.clone();
         c.effects = f.effects.clone();
         c.result = f.result;
         c.in_test = false;
         let mut env = Env::new();
         for p in &f.params {
+            if matches!(p.ty, Type::Generic(_)) && !matches!(p.mode, Mode::Read | Mode::Take) {
+                return c.err(
+                    f.start,
+                    "parameter_mode",
+                    "generic parameters must be read or take",
+                );
+            }
             if p.ty == Type::Unit
                 || (p.ty.owned() && p.mode == Mode::Value)
                 || (!p.ty.owned() && p.mode != Mode::Value)
@@ -269,14 +363,44 @@ pub fn check(source: &str, program: &Program) -> DResult<Analysis> {
     }
     c.in_test = true;
     let mut names = BTreeSet::new();
-    for test in &program.tests {
+    for (index, test) in program.tests.iter().enumerate() {
         if !names.insert(&test.name) {
             return c.err(test.at, "duplicate_name", "duplicate test name");
         }
         c.function = format!("test:{}", test.name);
+        if let Some(old) = &previous
+            && let Some(prior) = old.program.tests.get(index)
+            && old.source[prior.at..prior.end] == source[test.at..test.end]
+        {
+            c.analysis.reuse(old.analysis, &c.function);
+            continue;
+        }
         c.effects.clear();
+        for fixture in &test.fixtures {
+            c.effects
+                .extend(fixture.effects().iter().map(|e| (*e).to_owned()));
+        }
+        if test.clock_start_ms.is_some() {
+            // Only a test fixture can introduce test.clock. It cannot be
+            // declared by an application function, including a clock reader.
+            c.effects.extend(["clock.read".into(), "test.clock".into()]);
+        }
         c.result = Type::Unit;
         let mut env = Env::new();
+        c.targets = &test.targets;
+        for (name, domain) in &test.inputs {
+            c.bind(
+                &mut env,
+                name,
+                Binding {
+                    ty: domain.ty(),
+                    mutable: false,
+                    borrowed: false,
+                    moved: false,
+                },
+                test.at,
+            )?;
+        }
         if let Some((name, _, _)) = &test.generator {
             c.bind(
                 &mut env,
@@ -292,9 +416,42 @@ pub fn check(source: &str, program: &Program) -> DResult<Analysis> {
         }
         c.block(&test.body, &mut env)?;
     }
+    let private: BTreeSet<_> = program
+        .functions
+        .iter()
+        .filter(|f| !f.public && f.name.contains('.'))
+        .map(|f| &f.name)
+        .collect();
+    for (caller, calls) in &c.analysis.calls {
+        for target in calls {
+            if private.contains(target)
+                && caller.split_once('.').map(|p| p.0) != target.split_once('.').map(|p| p.0)
+            {
+                let at = program
+                    .functions
+                    .iter()
+                    .find(|f| f.name == *caller)
+                    .map(|f| f.start)
+                    .or_else(|| {
+                        program
+                            .tests
+                            .iter()
+                            .find(|t| Some(t.name.as_str()) == caller.strip_prefix("test:"))
+                            .map(|t| t.at)
+                    })
+                    .unwrap_or(0);
+                return c.err(
+                    at,
+                    "private_function",
+                    format!("'{target}' is private to its package"),
+                );
+            }
+        }
+    }
     Ok(c.analysis)
 }
 struct Checker<'a> {
+    program: &'a Program,
     source: &'a str,
     signatures: BTreeMap<String, Signature>,
     analysis: Analysis,
@@ -303,10 +460,29 @@ struct Checker<'a> {
     result: Type,
     in_contract: bool,
     in_test: bool,
+    targets: &'a [String],
     reads: BTreeSet<String>,
     edits: BTreeSet<String>,
 }
 impl Checker<'_> {
+    fn label(&self, ty: Type) -> String {
+        match ty {
+            Type::Named(id) => self.program.types[id].name.clone(),
+            Type::Generic(id) => self
+                .program
+                .functions
+                .iter()
+                .find(|f| f.name == self.function)
+                .and_then(|f| f.generics.get(id))
+                .cloned()
+                .unwrap_or_else(|| format!("type parameter {id}")),
+            Type::ListInt => "List<Int>".into(),
+            Type::OptionInt => "Option<Int>".into(),
+            Type::ResultIntText => "Result<Int, Text>".into(),
+            Type::ResultTextText => "Result<Text, Text>".into(),
+            _ => format!("{ty:?}"),
+        }
+    }
     fn err<T>(&self, at: usize, kind: &str, message: impl Into<String>) -> DResult<T> {
         Err(Diagnostic::new(self.source, at, kind, message))
     }
@@ -327,7 +503,7 @@ impl Checker<'_> {
             return self.err(
                 e.at,
                 "type_mismatch",
-                format!("expected {ty:?}, found {actual:?}"),
+                format!("expected {}, found {}", self.label(ty), self.label(actual)),
             );
         }
         Ok(())
@@ -335,6 +511,17 @@ impl Checker<'_> {
     fn effects(&self, at: usize, required: &[String]) -> DResult<()> {
         for effect in required {
             if self.in_contract || !self.effects.contains(effect) {
+                if effect == "test.clock" || (self.in_test && effect == "clock.read") {
+                    return self.err(at, "effect_not_allowed", "use 'with clock(0)' on a test or property for a simulated clock; only the test body can advance it");
+                }
+                if self.in_test || effect.starts_with("test.") {
+                    for fixture in [Fixture::Fs, Fixture::Env, Fixture::Net, Fixture::Stdout] {
+                        if fixture.effects().contains(&effect.as_str()) {
+                            let clause = format!("{fixture:?}").to_lowercase();
+                            return self.err(at, "effect_not_allowed",format!("'{effect}' requires 'with {clause}' on a test or property. Only the test body can configure fixtures"));
+                        }
+                    }
+                }
                 return self.err(at, "effect_not_allowed", format!("'{effect}' is not permitted in {}; declare it in the caller's effects boundary", self.function));
             }
         }
@@ -513,6 +700,11 @@ impl Checker<'_> {
                     .entry(self.function.clone())
                     .or_default()
                     .insert(handler.clone());
+                self.analysis
+                    .calls
+                    .entry(self.function.clone())
+                    .or_default()
+                    .insert(name.clone());
                 Type::ListInt
             }
             Call(name, args) if name == "http.serve_app" || name == "http.serve_api" => {
@@ -579,8 +771,26 @@ impl Checker<'_> {
                     .insert(handler.clone());
                 Type::Unit
             }
+            Call(name, args) if name == "test.reach" => {
+                if !matches!(&args[..],[Expr{kind:Text(label),..}] if self.in_test && self.targets.contains(label))
+                {
+                    return self.err(
+                        e.at,
+                        "reach_target",
+                        "test.reach requires a literal target declared by this model",
+                    );
+                }
+                Type::Unit
+            }
             Call(name, args) => {
-                let sig = self.signatures.get(name).cloned().or_else(|| builtin(name)).ok_or_else(|| Diagnostic::new(self.source, e.at, "unknown_function", format!("unknown function '{name}'; dependencies are never installed implicitly")))?;
+                let sig = self.signatures.get(name).cloned().or_else(|| builtin(name)).or_else(||self.program.data_op(name).map(|op|{
+                    let (params,result)=match op{
+                        DataOp::Construct(id,_,params)=>(params.iter().map(|ty|(*ty,if ty.owned(){Mode::Take}else{Mode::Value})).collect(),Type::Named(id)),
+                        DataOp::Field(id,_,ty)=>(vec![(Type::Named(id),Mode::Read)],ty),
+                        DataOp::Clone(id)=>(vec![(Type::Named(id),Mode::Read)],Type::Named(id))
+                    };
+                    Signature{params,result,effects:vec![]}
+                })).ok_or_else(|| Diagnostic::new(self.source, e.at, "unknown_function", format!("unknown function '{name}'; dependencies are never installed implicitly")))?;
                 self.effects(e.at, &sig.effects)?;
                 if args.len() != sig.params.len() {
                     return self.err(
@@ -608,8 +818,39 @@ impl Checker<'_> {
                 // A read argument stays borrowed through the entire call, including later argument evaluation.
                 let saved_reads = self.reads.clone();
                 let saved_edits = self.edits.clone();
+                let mut inferred = BTreeMap::new();
                 for (arg, (ty, mode)) in args.iter().zip(&sig.params) {
-                    if *mode == Mode::Edit {
+                    if *mode == Mode::Worker {
+                        let Var(worker) = &arg.kind else {
+                            return self.err(
+                                arg.at,
+                                "handler",
+                                "task.scope requires a named worker",
+                            );
+                        };
+                        let valid = self.signatures.get(worker).is_some_and(|sig| {
+                            let Type::Named(id) = sig.result else {
+                                return false;
+                            };
+                            let action = &self.program.types[id];
+                            sig.params == vec![(Type::Int, Mode::Value); 2]
+                                && sig.effects.is_empty()
+                                && action.tagged
+                                && action.members.iter().map(|(n, t)| (n.as_str(), *t)).eq([
+                                    ("Yield", Type::Int),
+                                    ("Done", Type::Int),
+                                    ("Cancel", Type::Text),
+                                ])
+                        });
+                        if !valid {
+                            return self.err(arg.at,"handler","task worker must be pure fn(Int, Int) returning an enum with Yield(Int), Done(Int), Cancel(Text) in order");
+                        }
+                        self.analysis
+                            .calls
+                            .entry(self.function.clone())
+                            .or_default()
+                            .insert(worker.clone());
+                    } else if *mode == Mode::Edit {
                         let Edit(name) = &arg.kind else {
                             return self.err(
                                 arg.at,
@@ -650,12 +891,30 @@ impl Checker<'_> {
                             return self.err(
                                 arg.at,
                                 "type_mismatch",
-                                format!("expected {ty:?}, found {:?}", b.ty),
+                                format!("expected {}, found {}", self.label(*ty), self.label(b.ty)),
                             );
                         }
                         self.edits.insert(name.clone());
                     } else {
-                        self.expect(arg, env, *ty, *mode == Mode::Take)?;
+                        if let Type::Generic(id) = ty {
+                            let actual = self.expr(
+                                arg,
+                                env,
+                                inferred.get(id).copied(),
+                                *mode == Mode::Take,
+                            )?;
+                            if actual == Type::Unit
+                                || inferred.insert(*id, actual).is_some_and(|ty| ty != actual)
+                            {
+                                return self.err(
+                                    arg.at,
+                                    "type_mismatch",
+                                    "type parameter requires matching non-Unit arguments",
+                                );
+                            }
+                        } else {
+                            self.expect(arg, env, *ty, *mode == Mode::Take)?;
+                        }
                         if *mode == Mode::Read
                             && let Var(name) = &arg.kind
                         {
@@ -670,7 +929,10 @@ impl Checker<'_> {
                     .entry(self.function.clone())
                     .or_default()
                     .insert(name.clone());
-                sig.result
+                match sig.result {
+                    Type::Generic(id) => inferred[&id],
+                    ty => ty,
+                }
             }
         })
     }
@@ -694,15 +956,49 @@ impl Checker<'_> {
                     name,
                     annotation,
                     value,
+                    propagate,
                 } => {
-                    let ty = self.expr(value, env, *annotation, true)?;
+                    let mut ty = self.expr(
+                        value,
+                        env,
+                        if *propagate { None } else { *annotation },
+                        true,
+                    )?;
+                    if *propagate {
+                        if self.in_test {
+                            return self.err(
+                                stmt.at,
+                                "test_return",
+                                "tests cannot propagate errors past assertions",
+                            );
+                        }
+                        let Some((ok, err)) = self.program.result_parts(ty) else {
+                            return self.err(
+                                stmt.at,
+                                "propagation",
+                                "? requires a result with Ok and Err payloads",
+                            );
+                        };
+                        if self
+                            .program
+                            .result_parts(self.result)
+                            .is_none_or(|(_, target)| target != err)
+                        {
+                            return self.err(
+                                stmt.at,
+                                "propagation",
+                                "the function must return a result with the same error type",
+                            );
+                        }
+                        ty = ok;
+                    }
                     if let Some(t) = annotation
                         && *t != ty
                     {
                         return self.err(
                             stmt.at,
                             "type_mismatch",
-                            format!("expected {t:?}, found {ty:?}"),
+                            format!("expected {}, found {}", self.label(*t), self.label(ty)),
                         );
                     }
                     if ty == Type::Unit {
@@ -847,7 +1143,18 @@ impl Checker<'_> {
                 }
                 StmtKind::Match(value, arms) => {
                     let ty = self.expr(value, env, None, false)?;
+                    let custom;
                     let variants: &[(&str, Option<Type>)] = match ty {
+                        Type::Named(i) if self.program.types[i].tagged => {
+                            custom = self.program.types[i]
+                                .members
+                                .iter()
+                                .map(|(name, ty)| {
+                                    (name.as_str(), (*ty != Type::Unit).then_some(*ty))
+                                })
+                                .collect::<Vec<_>>();
+                            &custom
+                        }
                         Type::OptionInt => &[("Some", Some(Type::Int)), ("None", None)],
                         Type::ResultTextText => {
                             &[("Ok", Some(Type::Text)), ("Err", Some(Type::Text))]
@@ -859,7 +1166,7 @@ impl Checker<'_> {
                             return self.err(
                                 stmt.at,
                                 "match_type",
-                                "match requires Option<Int>, Result<Int, Text>, or Result<Text, Text>",
+                                "match requires an enum, option or result",
                             );
                         }
                     };

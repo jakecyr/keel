@@ -18,7 +18,19 @@ keel build . -o build/hello
 
 The `.` is optional: project commands default to the current directory. Each command also accepts a single `.keel` file or another project path. Add `--json` for structured diagnostics. Use `keel fmt --check` and `keel lint --deny-warnings` in CI.
 
-Property-test budgets and replay are explicit:
+During an edit to the starter project, `keel inspect --symbol greet --json` lists
+the tests that reach `greet`. Run them with `keel test --affected-by greet --engine reference --json`.
+For several edits use `keel test --since ../baseline --engine both --json` with
+a saved project or source file. Finish with the full suite. See
+[focused validation](agent-protocol.md#focused-validation).
+
+Use `--incremental` for native object reuse and `--reuse-tests` for labeled
+prior passes while iterating. Inspect the [cache rules](agent-protocol.md#opt-in-local-reuse)
+before using this evidence. For acceptance, omit both flags. For a structured
+failure, pass the reported `replay.input` object to `--input` with the test
+name and add `--trace --engine both` to see the reference events.
+
+Set explicit property-test budgets and a seed for replay.
 
 ```sh
 keel test . --cases 1000 --seed 42 --timeout-ms 2000 --budget-ms 30000

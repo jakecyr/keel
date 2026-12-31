@@ -1,14 +1,46 @@
 use super::*;
+// Fresh native fixtures can encounter Linux ETXTBSY under parallel fork/exec.
+// Retry only failed starts; preserve output and never retry a failing exit status.
+trait FixtureCommand {
+    fn fixture_output(&mut self) -> std::io::Result<std::process::Output>;
+    fn fixture_status(&mut self) -> std::io::Result<std::process::ExitStatus>;
+    fn fixture_spawn(&mut self) -> std::io::Result<std::process::Child>;
+}
+impl FixtureCommand for Command {
+    fn fixture_spawn(&mut self) -> std::io::Result<std::process::Child> {
+        process::retry_executable_busy(
+            || self.spawn(),
+            std::time::Instant::now() + Duration::from_millis(250),
+        )
+    }
+    fn fixture_output(&mut self) -> std::io::Result<std::process::Output> {
+        process::retry_executable_busy(
+            || self.output(),
+            std::time::Instant::now() + Duration::from_millis(250),
+        )
+    }
+    fn fixture_status(&mut self) -> std::io::Result<std::process::ExitStatus> {
+        process::retry_executable_busy(
+            || self.status(),
+            std::time::Instant::now() + Duration::from_millis(250),
+        )
+    }
+}
+
+#[path = "data_tests.rs"]
+mod data_tests;
 #[path = "feature_tests.rs"]
 mod feature_tests;
 #[path = "http_app_tests.rs"]
 mod http_app_tests;
+#[path = "mock_tests.rs"]
+mod mock_tests;
 #[path = "process_runtime_tests.rs"]
 mod process_runtime_tests;
 #[path = "server_data_tests.rs"]
 mod server_data_tests;
 #[path = "stdlib_tests.rs"]
-mod stdlib_tests;
+pub(crate) mod stdlib_tests;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::{process::Stdio, thread};
@@ -18,8 +50,12 @@ fn options() -> TestOptions {
         cases: 200,
         seed: 42,
         timeout_ms: 2000,
-        filter: None,
         replay: None,
+        trace: false,
+        incremental: false,
+        profile: None,
+        input: None,
+        explicit_cases: false,
         shrink: true,
         memory_mib: 256,
         budget_ms: 30_000,
@@ -409,19 +445,19 @@ fn real_http_server_requires_authority_and_serves_requests() {
     let temp = Temp::new().unwrap();
     let binary = temp.0.join("server");
     compile(&p, &a, false, &binary, None).unwrap();
-    let denied = Command::new(&binary).output().unwrap();
+    let denied = Command::new(&binary).fixture_output().unwrap();
     assert!(!denied.status.success());
     assert!(String::from_utf8_lossy(&denied.stderr).contains("permission_denied_net"));
     let wrong = Command::new(&binary)
         .arg("--allow-net=0.0.0.0:8080")
-        .output()
+        .fixture_output()
         .unwrap();
     assert!(!wrong.status.success());
     let mut server = Server(
         Command::new(&binary)
             .arg(format!("--allow-net=127.0.0.1:{port}"))
             .stderr(Stdio::null())
-            .spawn()
+            .fixture_spawn()
             .unwrap(),
     );
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -456,4 +492,82 @@ fn real_http_server_requires_authority_and_serves_requests() {
     );
     assert!(request(port, "nonsense\r\n\r\n").starts_with("HTTP/1.1 400"));
     assert!(request(port, "GET / HTTP/1.1\r\n").starts_with("HTTP/1.1 400"));
+}
+
+#[test]
+fn comparisons_report_once_and_keep_payloads_private() {
+    let source = r#"
+fn count(items: edit List<Int>) -> Int {
+    list.push(edit items, 0)
+    return list.len(items)
+}
+test "once" {
+    var items = [1]
+    assert count(edit items) == 2
+    assert list.len(items) == 1
+}
+test "boolean" {assert true != true}
+test "text" {assert "secret" == "π"}
+test "list" {assert [1,2] == [3]}
+test "error" {assert result.err("secret") == result.ok(7)}
+test "short circuit" {assert false && (1 / 0 == 1)}
+test "compound" {assert (1==1) && (2==3)}
+"#;
+    let (p, a) = checked(source).unwrap();
+    let r = test_engine(source, &p, &a, &["--engine".into(), "both".into()]).unwrap();
+    assert_eq!(r["differential"]["status"], "TESTED", "{r}");
+    assert!(!r.to_string().contains("secret"));
+    let reports = r["tests"].as_array().unwrap();
+    for report in reports {
+        assert_eq!(report["failure"]["kind"], "assertion_failure");
+    }
+    assert_eq!(
+        reports[0]["failure"]["comparison"],
+        json!({"operator":"==","actual":2,"expected":1})
+    );
+    assert_eq!(reports[1]["failure"]["comparison"]["expected"], true);
+    assert_eq!(
+        reports[2]["failure"]["comparison"]["actual"],
+        json!({"redacted":true,"bytes":6})
+    );
+    assert_eq!(reports[2]["failure"]["comparison"]["expected"]["bytes"], 2);
+    assert_eq!(reports[3]["failure"]["comparison"]["actual"]["length"], 2);
+    assert_eq!(reports[4]["failure"]["comparison"]["actual"], "Err");
+    assert!(reports[5]["failure"]["comparison"].is_null());
+    assert!(reports[6]["failure"]["comparison"].is_null());
+}
+
+#[test]
+fn trace_follows_shrinking_replay_and_bounded_events() {
+    let source = r#"
+fn read(n:Int)->Int { if n>0 {return n} return 0 }
+property "p" (n in gen.int(min: 0,max: 100)) {assert read(n) < 10}
+test "bounded" {var i=0 while i<200 { i=i+1 } assert i==200}
+"#;
+    let (p, a) = checked(source).unwrap();
+    let run = |args: &[&str]| {
+        test_engine(
+            source,
+            &p,
+            &a,
+            &args.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+        )
+    };
+    assert!(run(&["--trace"]).is_err());
+    assert!(run(&["--trace", "--filter", "p", "--engine", "native"]).is_err());
+    let r = run(&["--trace", "--filter", "p", "--engine", "both"]).unwrap();
+    assert_eq!(r["differential"]["status"], "TESTED", "{r}");
+    let t = &r["differential"]["reference"]["tests"][0];
+    assert_eq!(t["trace"]["value"], 10);
+    assert_eq!(t["trace"]["events"][1]["detail"], "then");
+    assert_eq!(t["trace"]["events"][4]["event"], "fault");
+    let replay = run(&["--trace", "--filter", "p", "--value", "10"]).unwrap();
+    assert_eq!(t["trace"], replay["tests"][0]["trace"]);
+    let r = run(&["--trace", "--filter", "bounded"]).unwrap();
+    assert_eq!(
+        r["tests"][0]["trace"]["events"].as_array().unwrap().len(),
+        128
+    );
+    assert_eq!(r["tests"][0]["trace"]["omitted"], 73);
+    assert_eq!(r["tests"][0]["trace"]["truncated"], true);
 }

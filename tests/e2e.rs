@@ -1,4 +1,6 @@
 //! Public CLI contracts: no access to compiler internals and no shared build paths.
+#[path = "../src/spawn.rs"]
+mod spawn;
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -112,7 +114,13 @@ impl ChildGuard {
             use std::os::unix::process::CommandExt;
             command.process_group(0);
         }
-        Self(command.spawn().unwrap())
+        Self(
+            spawn::retry_executable_busy(
+                || command.spawn(),
+                std::time::Instant::now() + std::time::Duration::from_millis(250),
+            )
+            .unwrap(),
+        )
     }
 }
 impl Drop for ChildGuard {
@@ -951,4 +959,521 @@ fn all_application_examples_check_test_both_engines_and_build_offline() {
         let api = work.json(&["api", name, "--json"], true);
         assert_eq!(api["name"], name);
     }
+}
+
+#[test]
+fn affected_tests_follow_contracts_recursion_and_workers_in_both_engines() {
+    let work = Workspace::new();
+    let source = r#"
+        fn permitted(n: Int) -> Bool { return n >= 0 }
+        fn step(n: Int) -> Int requires permitted(n) {
+            if n == 0 { return 0 }
+            return bounce(n - 1) + 1
+        }
+        fn bounce(n: Int) -> Int { return step(n) }
+        fn unused() -> Int { return hole("later") }
+        test "unrelated" { assert false }
+        test "map" { assert parallel.map([0, 1], bounce) == [0, 1] }
+        property "test:direct" (n in gen.int(min: 0, max: 3)) { assert step(n) == n }
+    "#;
+    work.write("app.keel", source);
+    let info = work.json(
+        &[
+            "agent",
+            "context",
+            "app.keel",
+            "--symbol",
+            "permitted",
+            "--json",
+        ],
+        true,
+    );
+    assert_eq!(
+        info["context"]["affected_tests"],
+        json!(["map", "test:direct"])
+    );
+    let result = work.json(
+        &[
+            "test",
+            "app.keel",
+            "--affected-by",
+            "permitted",
+            "--engine",
+            "both",
+            "--json",
+        ],
+        true,
+    );
+    assert_eq!(result["selection"]["selected"], 2);
+    assert_eq!(result["selection"]["omitted"], 1);
+    assert_eq!(result["holes"][0]["id"], "later");
+    assert_eq!(result["revision"], info["context"]["revision"]);
+    assert_eq!(result["differential"]["status"], "TESTED");
+    assert_eq!(result["tests"][0]["name"], "map");
+    assert_eq!(result["tests"][1]["name"], "test:direct");
+    let empty = work.json(
+        &[
+            "test",
+            "app.keel",
+            "--affected-by",
+            "unused",
+            "--engine",
+            "both",
+            "--json",
+        ],
+        false,
+    );
+    assert_eq!(empty["status"], "UNKNOWN");
+    assert_eq!(empty["differential"]["status"], "UNKNOWN");
+    assert_eq!(empty["selection"]["selected"], 0);
+    let full = work.json(&["test", "app.keel", "--engine", "both", "--json"], false);
+    assert_eq!(full["status"], "FAILED");
+    assert_eq!(full["tests"][0]["name"], "unrelated");
+    for args in [
+        vec!["--affected-by", "missing"],
+        vec!["--affected-by", "step", "--filter", "map"],
+        vec!["--since", "app.keel", "--affected-by", "step"],
+    ] {
+        let mut flags = vec!["test", "app.keel", "--json"];
+        flags.extend(args);
+        assert_eq!(work.json(&flags, false)["kind"], "tool_error");
+    }
+    work.write("bad.keel", &format!("{source} fn broken() {{ assert 0 }}"));
+    assert_eq!(
+        work.json(
+            &["test", "bad.keel", "--affected-by", "step", "--json"],
+            false
+        )["diagnostics"][0]["kind"],
+        "type_mismatch"
+    );
+}
+
+#[test]
+fn since_compares_checked_projects_including_changed_and_removed_tests() {
+    let work = Workspace::new();
+    for dir in ["before", "now"] {
+        work.json(&["init", dir, "--json"], true);
+        work.write(
+            &format!("{dir}/src/main.keel"),
+            "fn leaf() -> Int { return 1 } fn call() -> Int { return leaf() }",
+        );
+    }
+    let suite = r#"test "stable" { assert true }
+        test "indirect" { assert call() == 1 }
+        property "bounds" (n in gen.int(min: 0, max: 1)) { assert n >= 0 }
+        test "deleted" { assert true }"#;
+    work.write("before/tests/acceptance.keel", suite);
+    work.write(
+        "now/src/main.keel",
+        "fn leaf() -> Int ensures result == 2 { return 2 } fn call() -> Int { return leaf() }",
+    );
+    work.write(
+        "now/tests/acceptance.keel",
+        &suite
+            .replace("deleted", "added")
+            .replace("max: 1", "max: 2"),
+    );
+    let report = work.json(
+        &[
+            "test", "now", "--since", "before", "--engine", "both", "--json",
+        ],
+        false,
+    );
+    assert_eq!(report["status"], "FAILED");
+    assert_eq!(report["selection"]["total"], 4);
+    assert_eq!(report["selection"]["selected"], 3);
+    assert_eq!(report["selection"]["changed_functions"], json!(["leaf"]));
+    assert_eq!(
+        report["selection"]["changed_tests"],
+        json!(["bounds", "added"])
+    );
+    assert_eq!(report["selection"]["removed_tests"], json!(["deleted"]));
+    assert_eq!(report["selection"]["test_declarations_changed"], true);
+    assert_eq!(report["tests"][0]["name"], "indirect");
+    assert_eq!(report["tests"][0]["failure"]["line"], 2);
+    assert_eq!(report["differential"]["mismatches"], json!([]));
+    let same = work.json(&["test", "now", "--since", "now", "--json"], false);
+    assert_eq!(same["status"], "UNKNOWN");
+    assert_eq!(same["selection"]["omitted"], 4);
+    work.write("bad.keel", "fn broken() { assert 0 }");
+    assert_eq!(
+        work.json(&["test", "now", "--since", "bad.keel", "--json"], false)["kind"],
+        "tool_error"
+    );
+}
+
+fn cached(work: &Workspace, args: &[&str], success: bool) -> Value {
+    let mut command = work.command(CLI, args);
+    command
+        .env("KEEL_CACHE_DIR", work.path("cache"))
+        .arg("--json");
+    let result = work.run_command(command);
+    assert_eq!(
+        result.status.success(),
+        success,
+        "{}",
+        String::from_utf8_lossy(&result.stdout)
+    );
+    serde_json::from_slice(&result.stdout).unwrap()
+}
+
+#[test]
+fn object_reuse_keeps_shared_permissions_and_invalidates_the_changed_body() {
+    let w = Workspace::new();
+    let source = r#"
+fn get()->Int {return 1}
+fn show() effects {io.stdout}{io.println(text.from_int(get()))}
+fn main() effects {io.stdout} {show()}
+"#;
+    let build = [
+        "build",
+        "a.keel",
+        "--incremental",
+        "-o",
+        "app",
+        "--emit-c",
+        "app.c",
+    ];
+    w.write("a.keel", source);
+    let first = cached(&w, &build, true);
+    assert_eq!(first["build"]["compiled_objects"], 4);
+    assert_eq!(cached(&w, &build, true)["build"]["reused_objects"], 4);
+    assert!(
+        !w.run_command(w.command(w.path("app"), &[]))
+            .status
+            .success()
+    );
+    w.write("a.keel", &source.replace("return 1", "return 2"));
+    let changed = cached(&w, &build, true);
+    assert_eq!(changed["build"]["compiled_objects"], 1);
+    assert_eq!(changed["build"]["reused_objects"], 3);
+    assert_eq!(
+        w.run_command(w.command(w.path("app"), &["--allow-stdout"]))
+            .stdout,
+        b"2\n"
+    );
+    let object = fs::read_dir(w.path("cache/v1"))
+        .unwrap()
+        .flatten()
+        .find(|f| f.file_name().to_string_lossy().starts_with("object-"))
+        .unwrap();
+    // Corrupt all entries (including any old variant). No stale object is linked.
+    assert!(object.path().is_file());
+    for f in fs::read_dir(w.path("cache/v1")).unwrap().flatten() {
+        fs::write(f.path(), "corrupt").unwrap();
+    }
+    assert_eq!(cached(&w, &build, true)["build"]["compiled_objects"], 4);
+}
+
+#[test]
+fn cached_passes_follow_transitive_calls_contracts_fixtures_and_budgets() {
+    let w = Workspace::new();
+    let source = r#"
+fn leaf() -> Int {return 3}
+fn wrapped() -> Int ensures result==leaf() {return 3}
+test "contract" {assert wrapped()==3}
+test "clock" with clock(3) {assert clock.millis()==3}
+"#;
+    w.write("a.keel", source);
+    let args = [
+        "test",
+        "a.keel",
+        "--reuse-tests",
+        "--engine",
+        "both",
+        "--incremental",
+    ];
+    assert_eq!(cached(&w, &args, true)["cache"]["stored"], 2);
+    let hit = cached(&w, &args, true);
+    assert_eq!(hit["cache"]["reused"], 2);
+    assert_eq!(hit["cache"]["executed"], 0);
+    assert_eq!(hit["differential"]["reference"]["tests"][0]["cached"], true);
+    assert!(hit["build"].is_null());
+    for extra in [
+        ["--seed", "19"],
+        ["--cases", "10"],
+        ["--timeout-ms", "1550"],
+        ["--budget-ms", "20000"],
+        ["--memory-mib", "512"],
+    ] {
+        let mut modified = args.to_vec();
+        modified.extend(extra);
+        assert_eq!(cached(&w, &modified, true)["cache"]["reused"], 0);
+    }
+    w.write("a.keel", &source.replacen("return 3", "return 4", 1));
+    for _ in 0..2 {
+        let r = cached(&w, &args, false);
+        assert_eq!(r["cache"]["reused"], 1);
+        assert_eq!(r["tests"][0]["failure"]["kind"], "postcondition_failure");
+        assert_eq!(r["tests"][1]["cached"], true);
+    }
+    w.write("a.keel", &source.replace("clock(3)", "clock(9)"));
+    let r = cached(&w, &args, false);
+    assert_eq!(r["tests"][1]["failure"]["comparison"]["actual"], 9);
+    assert_eq!(r["tests"][0]["cached"], true);
+    w.write("a.keel", source);
+    assert!(w.json(&["test", "a.keel", "--json"], true)["cache"].is_null());
+    for f in fs::read_dir(w.path("cache/v1")).unwrap().flatten() {
+        if f.file_name().to_string_lossy().starts_with("pass-") {
+            fs::write(f.path(), "corrupt").unwrap();
+        }
+    }
+    assert_eq!(cached(&w, &args, true)["cache"]["reused"], 0);
+    let reference = ["test", "a.keel", "--reuse-tests", "--engine", "reference"];
+    assert_eq!(cached(&w, &reference, true)["cache"]["reused"], 0);
+    assert_eq!(cached(&w, &reference, true)["cache"]["reused"], 2);
+    let none = cached(
+        &w,
+        &["test", "a.keel", "--reuse-tests", "--filter", "absent"],
+        false,
+    );
+    assert_eq!(none["status"], "UNKNOWN");
+}
+
+#[test]
+fn cached_structured_cases_have_shared_inputs_and_reachability() {
+    let w = Workspace::new();
+    for file in ["offline.keel", "model.keel", "data.keel"] {
+        w.example(file);
+        let args = [
+            "test",
+            file,
+            "--engine",
+            "both",
+            "--incremental",
+            "--reuse-tests",
+        ];
+        let run = cached(&w, &args, true);
+        assert_eq!(run["differential"]["status"], "TESTED");
+        let rebased = cached(&w, &args, true);
+        assert_eq!(
+            rebased["cache"]["reused"],
+            run["tests"].as_array().unwrap().len()
+        );
+    }
+}
+
+#[test]
+fn profile_counts_instrumented_calls_without_changing_results() {
+    let w = Workspace::new();
+    w.example("scans.keel");
+    let report = cached(
+        &w,
+        &[
+            "test",
+            "scans.keel",
+            "--engine",
+            "both",
+            "--profile",
+            "--reuse-tests",
+            "--cases",
+            "32",
+        ],
+        true,
+    );
+    assert!(report["cache"].is_null());
+    assert_eq!(report["reference_profile"]["cases"], 33);
+    assert_eq!(report["reference_profile"]["calls"]["matches"], 32);
+    assert!(report["timing_us"]["total"].is_number());
+    let after = cached(
+        &w,
+        &[
+            "build",
+            "scans.keel",
+            "--incremental",
+            "--profile",
+            "-o",
+            "profiled",
+        ],
+        true,
+    );
+    assert!(after["timing_us"]["command"].is_number());
+    let result = w.run_command(w.command(w.path("profiled"), &[]));
+    assert!(result.status.success());
+    assert!(result.stdout.is_empty());
+    let profile = serde_json::from_slice::<Value>(&result.stderr).unwrap();
+    assert_eq!(profile["profile"]["calls"]["matches"], 1);
+    assert_eq!(profile["profile"]["calls"]["main"], 1);
+    assert!(profile["profile"]["allocation_requests"].as_u64().unwrap() > 0);
+    assert!(profile["profile"]["requested_bytes"].as_u64().unwrap() >= 40);
+}
+
+#[test]
+fn locked_packages_are_local_namespaced_and_transitively_checked() {
+    let w = Workspace::new();
+    fs::create_dir(w.path("vendor")).unwrap();
+    let manifest = include_str!("../examples/packages/keel.json");
+    let library = include_str!("../examples/packages/vendor/scores.keel");
+    let app = include_str!("../examples/packages/main.keel");
+    w.write("keel.json", manifest);
+    w.write("main.keel", app);
+    w.write("vendor/scores.keel", library);
+    let no_lock = w.json(&["test", ".", "--json"], false);
+    assert!(
+        no_lock["message"]
+            .as_str()
+            .unwrap()
+            .contains("package_lock_mismatch")
+    );
+    let locked = w.json(&["lock", "--json"], true);
+    assert_eq!(locked["status"], "LOCKED");
+    assert_eq!(
+        fs::read_to_string(w.path("keel.lock")).unwrap(),
+        include_str!("../examples/packages/keel.lock")
+    );
+    let args = [
+        "test",
+        ".",
+        "--engine",
+        "both",
+        "--affected-by",
+        "scores.floor",
+        "--json",
+    ];
+    let good = w.json(&args, true);
+    assert_eq!(good["selection"]["selected"], 1);
+    assert_eq!(good["differential"]["status"], "TESTED");
+    let inspect = w.json(
+        &["inspect", ".", "--symbol", "scores.clamp", "--json"],
+        true,
+    );
+    assert_eq!(
+        inspect["functions"][0]["dependencies"][0]["name"],
+        "scores.floor"
+    );
+    let request = json!({"target":"fn:scores.clamp","operation":"replace_body","source":"{return 1}","base_revision":good["revision"]});
+    w.write("request.json", &request.to_string());
+    let protected = w.json(&["edit", ".", "--request", "request.json", "--json"], false);
+    assert!(
+        protected.to_string().contains("package_protected"),
+        "{protected}"
+    );
+    w.write(
+        "vendor/scores.keel",
+        &library.replace("return 100", "return 101"),
+    );
+    w.json(&["check", "--json"], false);
+    w.json(&["lock", "--json"], true);
+    let fail = w.json(&args, false);
+    assert_eq!(fail["tests"][0]["failure"]["kind"], "assertion_failure");
+    assert_eq!(fail["differential"]["status"], "TESTED");
+    w.write("main.keel", "fn main(){scores.floor(12)}");
+    let private = w.json(&["check", "--json"], false);
+    assert_eq!(private["diagnostics"][0]["kind"], "private_function");
+    w.write("main.keel", "fn main(){parallel.map([],scores.floor)}");
+    let private = w.json(&["check", "--json"], false);
+    assert_eq!(private["diagnostics"][0]["kind"], "private_function");
+    w.write(
+        "keel.json",
+        &manifest.replace("vendor/scores.keel", "../scores.keel"),
+    );
+    w.json(&["lock", "--json"], false);
+    w.write("keel.json", &manifest.replace("\"scores\"", "\"other\""));
+    w.json(&["lock", "--json"], false);
+}
+
+#[test]
+fn inline_packages_reject_invalid_or_duplicate_namespaces() {
+    let w = Workspace::new();
+    let code = "package math { fn private(x:Int)->Int{return x} pub fn twice(x:Int)->Int{return private(x)*2} } test \"case\" { assert math.twice(2)==4 }";
+    w.write("math.keel", code);
+    assert_eq!(
+        w.json(&["test", "math.keel", "--engine", "both", "--json"], true)["status"],
+        "TESTED"
+    );
+    for source in [
+        "package list {pub fn get()->Int{return 0}}",
+        "package a {test \"bad\"{}}",
+        "package a {} package a {}",
+        "package a {pub fn missing(){}",
+    ] {
+        w.write("math.keel", source);
+        w.json(&["check", "math.keel", "--json"], false);
+    }
+}
+
+#[test]
+fn wasm_exports_preserve_checked_arithmetic_loops_short_circuit_and_contracts() {
+    let w = Workspace::new();
+    let src = format!(
+        "{}\n{}",
+        include_str!("../examples/kernels.keel"),
+        r#"
+    pub fn add(a:Int,b:Int)->Int{return a+b}
+    pub fn sub(a:Int,b:Int)->Int{return a-b}
+    pub fn mul(a:Int,b:Int)->Int{return a*b}
+    pub fn div(a:Int,b:Int)->Int{return a/b}
+    pub fn rem(a:Int,b:Int)->Int{return a%b}
+    pub fn sign(a:Int)->Int{if a<0{return -a} return a}
+    pub fn branch(skip:Bool,n:Int)->Bool{return skip || (4/n == 1)}
+    pub fn bad_post(n:Int)->Int ensures result!=n {return n}
+    pub fn check(n:Int){assert n>0}
+    fn private_helper() effects{io.stdout}{io.println("unreachable")}
+    "#
+    );
+    w.write("app.keel", &src);
+    let build = [
+        "build",
+        "app.keel",
+        "--target",
+        "wasm",
+        "-o",
+        "kernel.wasm",
+        "--json",
+    ];
+    let report = w.json(&build, true);
+    assert_eq!(report["backend"], "WebAssembly");
+    let node = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/wasm.cjs");
+    let result = w.run_command(w.command("node", &[node.to_str().unwrap(), "kernel.wasm"]));
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let bytes = fs::read(w.path("kernel.wasm")).unwrap();
+    w.json(&build, true);
+    assert_eq!(bytes, fs::read(w.path("kernel.wasm")).unwrap());
+    for invalid in [
+        "pub fn get()->Text{return \"a\"}",
+        "pub fn external() effects {io.stdout}{io.println(\"x\")}",
+        "pub fn unsupported()->Int{return list.len([1])}",
+        "pub fn empty()->Int{return hole(\"value\")}",
+        "fn private(){}",
+    ] {
+        w.write("app.keel", invalid);
+        w.json(&build, false);
+        assert_eq!(bytes, fs::read(w.path("kernel.wasm")).unwrap());
+    }
+}
+
+#[test]
+fn incremental_workers_reexecute_cases_and_reject_damaged_or_changed_binaries() {
+    let w = Workspace::new();
+    let source = r#"fn val() -> Int { return 3 }
+property "fresh" (x in gen.int(min: 0, max: 10)) { assert val() + x == 3 + x }"#;
+    w.write("worker.keel", source);
+    let args = ["test", "worker.keel", "--incremental", "--engine", "both"];
+    let cold = cached(&w, &args, true);
+    assert_eq!(cold["build"]["reused_test_worker"], false);
+    let mut changed = args.to_vec();
+    changed.extend(["--cases", "7", "--seed", "93"]);
+    let hot = cached(&w, &changed, true);
+    assert_eq!(hot["build"]["reused_test_worker"], true);
+    assert_eq!(hot["tests"][0]["seed"], 93);
+    assert_eq!(hot["tests"][0]["cases"], 7);
+    assert_ne!(hot["tests"][0]["cached"], true);
+    let worker = fs::read_dir(w.path("cache/v1"))
+        .unwrap()
+        .flatten()
+        .find(|file| file.file_name().to_string_lossy().starts_with("worker-"))
+        .unwrap();
+    fs::write(worker.path(), b"broken").unwrap();
+    assert_eq!(
+        cached(&w, &args, true)["build"]["reused_test_worker"],
+        false
+    );
+    w.write("worker.keel", &source.replace("return 3", "return 4"));
+    let failed = cached(&w, &args, false);
+    assert_eq!(failed["build"]["reused_test_worker"], false);
+    assert_eq!(failed["status"], "FAILED");
 }
