@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import statistics
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +42,32 @@ def workflow_reduction(summary, candidate):
     improved = summary["variants"][candidate]["total_tokens_including_failures"]
     assert base > 0 and 0 <= improved < base, "No measured token reduction"
     return 100 * (1 - improved / base)
+
+
+def reuse_report(report):
+    """Publish fresh and cached medians together, with the cache fill cost."""
+    assert report["functions_with_properties"] == 200 and report["repeats"] == 11
+    rows = report["samples"]
+    indexed = {(row["mode"], row["edit"]): row for row in rows}
+    modes = {"test", "reuse", "build", "incremental"}
+    assert len(rows) == len(indexed) == 12 * len(modes)
+    assert set(indexed) == {(mode, i) for mode in modes for i in range(12)}
+    assert len({row["source_sha256"] for row in rows}) == 12
+    for i in range(12):
+        assert len({indexed[m, i]["source_sha256"] for m in modes}) == 1
+        for mode in modes:
+            row = indexed[mode, i]
+            assert row["ms"] > 0
+            if mode in ("test", "reuse"):
+                assert row["status"] == "TESTED"
+                assert row["reused_tests"] == (199 if i and mode == "reuse" else 0)
+            else:
+                assert row["status"] == "BUILT"
+    times = {mode: statistics.median(indexed[mode, i]["ms"] for i in range(1, 12))
+             for mode in modes}
+    assert times == report["median_ms"]
+    times["cold"] = indexed["reuse", 0]["ms"]
+    return times
 
 
 def build(sync=False):
@@ -123,7 +150,7 @@ def build(sync=False):
     html = (ROOT / "site/index.html").read_text()
     for size in (36, 28):
         rendered_icon = decorative_icon.replace(
-            'width="128" height="128"', f'width="{size}" height="{size}"'
+            'width="128" height="128"', f'width="{size}" height="{size}"', 1
         )
         html, count = re.subn(
             rf'<svg[^>]*width="{size}" height="{size}".*?</svg>',
@@ -135,7 +162,11 @@ def build(sync=False):
         lambda match: match[1] + "data:image/svg+xml," + quote(icon, safe="") + match[2],
         html,
     )
+    reuse = reuse_report(json.loads((ROOT / "benchmarks/results/reuse-2026-12-30.json").read_text()))
     replacements = {
+        r'(<strong id="reuse-warm">)[^<]+': lambda m: m[1] + f'{reuse["reuse"]:,.0f} ms',
+        r'(<strong id="reuse-fresh">)[^<]+': lambda m: m[1] + f'{reuse["test"]:,.0f} ms',
+        r'(<span id="reuse-cold">)[^<]+': lambda m: m[1] + f'{reuse["cold"]:,.0f} ms',
         r'(<strong id="workflow-reduction">)[^<]+': lambda match: match[1] + f'{reduction:.1f}%',
         r'(<tbody id="workflow-rows">).*?(</tbody>)': lambda match: match[1] + "\n".join(workflow_rows) + match[2],
         r'(<span id="validation-result">).*?(</span>)': lambda match: match[1] + f'{validation_reduction:.1f}% fewer reported tokens; {held_out["accepted"]}/{held_out["attempts"]} accepted versus {baseline_held_out["accepted"]}/{baseline_held_out["attempts"]} for the Keel protocol baseline.' + match[2],

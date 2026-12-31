@@ -1,0 +1,11 @@
+package scores {
+    fn floor(score: Int) -> Int {
+        if score < 0 { return 0 }
+        return score
+    }
+
+    pub fn clamp(score: Int) -> Int {
+        if score > 100 { return 100 }
+        return floor(score)
+    }
+}

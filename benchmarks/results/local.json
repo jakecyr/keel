@@ -13,7 +13,7 @@
     "git_revision": "Command '['git', 'rev-parse', 'HEAD']' returned non-zero exit status 128.",
     "git_status": "Command '['git', 'status', '--porcelain']' returned non-zero exit status 128.",
     "rustc": "rustc 1.98.1 (48a229cea 2026-09-01) (Homebrew)",
-    "cc": "Apple clang version 21.0.0 (clang-2100.3.34.2)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+    "cc": "Apple clang version 21.0.0 (clang-2100.3.34.2)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: [compiler-bin]",
     "keel_binary_sha256": "d6f8767c9b1ad02b70a4acff75d08cc8de8e892240e3a5a5f41c098be1cdc218"
   },
   "configuration": {
@@ -38,11 +38,11 @@
       "source_sha256": "0e5c861966468cfc133c904c821de546b38da3a15362a76fe7da2d2ccfa6d2c7",
       "first_build_fresh_outputs_os_cache_uncontrolled": {
         "command": [
-          "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+          "[temporary-workspace-------------].G2UXPl/keel",
           "build",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+          "[temporary-workspace-----------------------------------------------]/corpus.keel",
           "-o",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel",
+          "[temporary-workspace-----------------------------------------------]/corpus-keel",
           "--json"
         ],
         "elapsed_ms": 343.844208,
@@ -51,16 +51,16 @@
         "peak_rss_bytes": 51691520,
         "stdout_truncated": false,
         "stderr_truncated": false,
-        "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rc70909057094d110\",\n  \"status\": \"BUILT\"\n}\n",
+        "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"[temporary-workspace-----------------------------------------------]/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rc70909057094d110\",\n  \"status\": \"BUILT\"\n}\n",
         "stderr": ""
       },
       "edited_check_warm_os_cache_fresh_process": {
         "samples": [
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "check",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "--json"
             ],
             "elapsed_ms": 11.512042,
@@ -76,9 +76,9 @@
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "check",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "--json"
             ],
             "elapsed_ms": 12.895667,
@@ -94,9 +94,9 @@
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "check",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "--json"
             ],
             "elapsed_ms": 12.539167,
@@ -112,9 +112,9 @@
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "check",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "--json"
             ],
             "elapsed_ms": 12.863833,
@@ -130,9 +130,9 @@
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "check",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "--json"
             ],
             "elapsed_ms": 12.034042,
@@ -148,9 +148,9 @@
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "check",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "--json"
             ],
             "elapsed_ms": 11.738292,
@@ -166,9 +166,9 @@
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "check",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "--json"
             ],
             "elapsed_ms": 11.326916,
@@ -193,11 +193,11 @@
         "samples": [
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "build",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel",
+              "[temporary-workspace-----------------------------------------------]/corpus-keel",
               "--json"
             ],
             "elapsed_ms": 179.370833,
@@ -206,18 +206,18 @@
             "peak_rss_bytes": 51642368,
             "stdout_truncated": false,
             "stderr_truncated": false,
-            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rc70909057094d110\",\n  \"status\": \"BUILT\"\n}\n",
+            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"[temporary-workspace-----------------------------------------------]/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rc70909057094d110\",\n  \"status\": \"BUILT\"\n}\n",
             "stderr": "",
             "trial_index": 0,
             "source_sha256": "0e5c861966468cfc133c904c821de546b38da3a15362a76fe7da2d2ccfa6d2c7"
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "build",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel",
+              "[temporary-workspace-----------------------------------------------]/corpus-keel",
               "--json"
             ],
             "elapsed_ms": 176.660416,
@@ -226,18 +226,18 @@
             "peak_rss_bytes": 51724288,
             "stdout_truncated": false,
             "stderr_truncated": false,
-            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rcf83fb31a841c28b\",\n  \"status\": \"BUILT\"\n}\n",
+            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"[temporary-workspace-----------------------------------------------]/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rcf83fb31a841c28b\",\n  \"status\": \"BUILT\"\n}\n",
             "stderr": "",
             "trial_index": 1,
             "source_sha256": "4b85f58646c3b0b59a1a36b0f2e0c09cbbccfb18d4b3344ba34bc3986b6b3481"
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "build",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel",
+              "[temporary-workspace-----------------------------------------------]/corpus-keel",
               "--json"
             ],
             "elapsed_ms": 276.043125,
@@ -246,18 +246,18 @@
             "peak_rss_bytes": 51707904,
             "stdout_truncated": false,
             "stderr_truncated": false,
-            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rc70909057094d110\",\n  \"status\": \"BUILT\"\n}\n",
+            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"[temporary-workspace-----------------------------------------------]/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rc70909057094d110\",\n  \"status\": \"BUILT\"\n}\n",
             "stderr": "",
             "trial_index": 2,
             "source_sha256": "0e5c861966468cfc133c904c821de546b38da3a15362a76fe7da2d2ccfa6d2c7"
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "build",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel",
+              "[temporary-workspace-----------------------------------------------]/corpus-keel",
               "--json"
             ],
             "elapsed_ms": 230.938458,
@@ -266,18 +266,18 @@
             "peak_rss_bytes": 51757056,
             "stdout_truncated": false,
             "stderr_truncated": false,
-            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rcf83fb31a841c28b\",\n  \"status\": \"BUILT\"\n}\n",
+            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"[temporary-workspace-----------------------------------------------]/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rcf83fb31a841c28b\",\n  \"status\": \"BUILT\"\n}\n",
             "stderr": "",
             "trial_index": 3,
             "source_sha256": "4b85f58646c3b0b59a1a36b0f2e0c09cbbccfb18d4b3344ba34bc3986b6b3481"
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "build",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel",
+              "[temporary-workspace-----------------------------------------------]/corpus-keel",
               "--json"
             ],
             "elapsed_ms": 176.2775,
@@ -286,18 +286,18 @@
             "peak_rss_bytes": 51675136,
             "stdout_truncated": false,
             "stderr_truncated": false,
-            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rc70909057094d110\",\n  \"status\": \"BUILT\"\n}\n",
+            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"[temporary-workspace-----------------------------------------------]/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rc70909057094d110\",\n  \"status\": \"BUILT\"\n}\n",
             "stderr": "",
             "trial_index": 4,
             "source_sha256": "0e5c861966468cfc133c904c821de546b38da3a15362a76fe7da2d2ccfa6d2c7"
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "build",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel",
+              "[temporary-workspace-----------------------------------------------]/corpus-keel",
               "--json"
             ],
             "elapsed_ms": 174.860417,
@@ -306,18 +306,18 @@
             "peak_rss_bytes": 51593216,
             "stdout_truncated": false,
             "stderr_truncated": false,
-            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rcf83fb31a841c28b\",\n  \"status\": \"BUILT\"\n}\n",
+            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"[temporary-workspace-----------------------------------------------]/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rcf83fb31a841c28b\",\n  \"status\": \"BUILT\"\n}\n",
             "stderr": "",
             "trial_index": 5,
             "source_sha256": "4b85f58646c3b0b59a1a36b0f2e0c09cbbccfb18d4b3344ba34bc3986b6b3481"
           },
           {
             "command": [
-              "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+              "[temporary-workspace-------------].G2UXPl/keel",
               "build",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+              "[temporary-workspace-----------------------------------------------]/corpus.keel",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel",
+              "[temporary-workspace-----------------------------------------------]/corpus-keel",
               "--json"
             ],
             "elapsed_ms": 167.629708,
@@ -326,7 +326,7 @@
             "peak_rss_bytes": 51658752,
             "stdout_truncated": false,
             "stderr_truncated": false,
-            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rc70909057094d110\",\n  \"status\": \"BUILT\"\n}\n",
+            "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"[temporary-workspace-----------------------------------------------]/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rc70909057094d110\",\n  \"status\": \"BUILT\"\n}\n",
             "stderr": "",
             "trial_index": 6,
             "source_sha256": "0e5c861966468cfc133c904c821de546b38da3a15362a76fe7da2d2ccfa6d2c7"
@@ -341,11 +341,11 @@
       "corpus_binary_bytes_unstripped": 33912,
       "runtime_build": {
         "command": [
-          "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+          "[temporary-workspace-------------].G2UXPl/keel",
           "build",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+          "[temporary-workspace-----------------------------------------------]/corpus.keel",
           "-o",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel",
+          "[temporary-workspace-----------------------------------------------]/corpus-keel",
           "--json"
         ],
         "elapsed_ms": 104.082042,
@@ -354,14 +354,14 @@
         "peak_rss_bytes": 44335104,
         "stdout_truncated": false,
         "stderr_truncated": false,
-        "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rbbbd673fc2eb901d\",\n  \"status\": \"BUILT\"\n}\n",
+        "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"[temporary-workspace-----------------------------------------------]/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"rbbbd673fc2eb901d\",\n  \"status\": \"BUILT\"\n}\n",
         "stderr": ""
       },
       "runtime_native": {
         "samples": [
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel"
+              "[temporary-workspace-----------------------------------------------]/corpus-keel"
             ],
             "elapsed_ms": 62.234166,
             "returncode": 0,
@@ -374,7 +374,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel"
+              "[temporary-workspace-----------------------------------------------]/corpus-keel"
             ],
             "elapsed_ms": 11.343166,
             "returncode": 0,
@@ -387,7 +387,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel"
+              "[temporary-workspace-----------------------------------------------]/corpus-keel"
             ],
             "elapsed_ms": 10.219042,
             "returncode": 0,
@@ -400,7 +400,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel"
+              "[temporary-workspace-----------------------------------------------]/corpus-keel"
             ],
             "elapsed_ms": 10.690625,
             "returncode": 0,
@@ -413,7 +413,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel"
+              "[temporary-workspace-----------------------------------------------]/corpus-keel"
             ],
             "elapsed_ms": 9.737417,
             "returncode": 0,
@@ -426,7 +426,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel"
+              "[temporary-workspace-----------------------------------------------]/corpus-keel"
             ],
             "elapsed_ms": 9.620417,
             "returncode": 0,
@@ -439,7 +439,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel"
+              "[temporary-workspace-----------------------------------------------]/corpus-keel"
             ],
             "elapsed_ms": 10.995458,
             "returncode": 0,
@@ -459,11 +459,11 @@
       },
       "minimal_build": {
         "command": [
-          "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+          "[temporary-workspace-------------].G2UXPl/keel",
           "build",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.keel",
+          "[temporary-workspace-----------------------------------------------]/corpus.keel",
           "-o",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel",
+          "[temporary-workspace-----------------------------------------------]/corpus-keel",
           "--json"
         ],
         "elapsed_ms": 109.450792,
@@ -472,7 +472,7 @@
         "peak_rss_bytes": 42008576,
         "stdout_truncated": false,
         "stderr_truncated": false,
-        "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"r355463d2db8c9b7f\",\n  \"status\": \"BUILT\"\n}\n",
+        "stdout": "{\n  \"backend\": \"C11 \u2192 system native compiler\",\n  \"binary\": \"[temporary-workspace-----------------------------------------------]/corpus-keel\",\n  \"contracts\": \"ENFORCED\",\n  \"revision\": \"r355463d2db8c9b7f\",\n  \"status\": \"BUILT\"\n}\n",
         "stderr": ""
       },
       "minimal_binary_bytes_unstripped": 33912,
@@ -491,9 +491,9 @@
           "debuginfo=2",
           "-C",
           "overflow-checks=yes",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+          "[temporary-workspace-----------------------------------------------]/corpus.rs",
           "-o",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+          "[temporary-workspace-----------------------------------------------]/corpus-rust"
         ],
         "elapsed_ms": 2619.761584,
         "returncode": 0,
@@ -517,9 +517,9 @@
               "-C",
               "overflow-checks=yes",
               "--emit=metadata",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust.rmeta"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust.rmeta"
             ],
             "elapsed_ms": 182.849333,
             "returncode": 0,
@@ -543,9 +543,9 @@
               "-C",
               "overflow-checks=yes",
               "--emit=metadata",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust.rmeta"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust.rmeta"
             ],
             "elapsed_ms": 187.557291,
             "returncode": 0,
@@ -569,9 +569,9 @@
               "-C",
               "overflow-checks=yes",
               "--emit=metadata",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust.rmeta"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust.rmeta"
             ],
             "elapsed_ms": 183.423708,
             "returncode": 0,
@@ -595,9 +595,9 @@
               "-C",
               "overflow-checks=yes",
               "--emit=metadata",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust.rmeta"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust.rmeta"
             ],
             "elapsed_ms": 199.317125,
             "returncode": 0,
@@ -621,9 +621,9 @@
               "-C",
               "overflow-checks=yes",
               "--emit=metadata",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust.rmeta"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust.rmeta"
             ],
             "elapsed_ms": 179.654708,
             "returncode": 0,
@@ -647,9 +647,9 @@
               "-C",
               "overflow-checks=yes",
               "--emit=metadata",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust.rmeta"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust.rmeta"
             ],
             "elapsed_ms": 177.90475,
             "returncode": 0,
@@ -673,9 +673,9 @@
               "-C",
               "overflow-checks=yes",
               "--emit=metadata",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust.rmeta"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust.rmeta"
             ],
             "elapsed_ms": 177.976375,
             "returncode": 0,
@@ -707,9 +707,9 @@
               "debuginfo=2",
               "-C",
               "overflow-checks=yes",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 289.0885,
             "returncode": 0,
@@ -732,9 +732,9 @@
               "debuginfo=2",
               "-C",
               "overflow-checks=yes",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 297.736417,
             "returncode": 0,
@@ -757,9 +757,9 @@
               "debuginfo=2",
               "-C",
               "overflow-checks=yes",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 349.654041,
             "returncode": 0,
@@ -782,9 +782,9 @@
               "debuginfo=2",
               "-C",
               "overflow-checks=yes",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 311.988458,
             "returncode": 0,
@@ -807,9 +807,9 @@
               "debuginfo=2",
               "-C",
               "overflow-checks=yes",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 317.905041,
             "returncode": 0,
@@ -832,9 +832,9 @@
               "debuginfo=2",
               "-C",
               "overflow-checks=yes",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 298.789125,
             "returncode": 0,
@@ -857,9 +857,9 @@
               "debuginfo=2",
               "-C",
               "overflow-checks=yes",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+              "[temporary-workspace-----------------------------------------------]/corpus.rs",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 284.819959,
             "returncode": 0,
@@ -890,9 +890,9 @@
           "debuginfo=2",
           "-C",
           "overflow-checks=yes",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+          "[temporary-workspace-----------------------------------------------]/corpus.rs",
           "-o",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+          "[temporary-workspace-----------------------------------------------]/corpus-rust"
         ],
         "elapsed_ms": 195.160666,
         "returncode": 0,
@@ -907,7 +907,7 @@
         "samples": [
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 71.678708,
             "returncode": 0,
@@ -920,7 +920,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 11.413209,
             "returncode": 0,
@@ -933,7 +933,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 11.558375,
             "returncode": 0,
@@ -946,7 +946,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 10.329292,
             "returncode": 0,
@@ -959,7 +959,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 9.980291,
             "returncode": 0,
@@ -972,7 +972,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 10.168375,
             "returncode": 0,
@@ -985,7 +985,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+              "[temporary-workspace-----------------------------------------------]/corpus-rust"
             ],
             "elapsed_ms": 10.954041,
             "returncode": 0,
@@ -1013,9 +1013,9 @@
           "debuginfo=2",
           "-C",
           "overflow-checks=yes",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.rs",
+          "[temporary-workspace-----------------------------------------------]/corpus.rs",
           "-o",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-rust"
+          "[temporary-workspace-----------------------------------------------]/corpus-rust"
         ],
         "elapsed_ms": 135.613375,
         "returncode": 0,
@@ -1038,9 +1038,9 @@
           "-std=c11",
           "-O2",
           "-g",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c",
+          "[temporary-workspace-----------------------------------------------]/corpus.c",
           "-o",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+          "[temporary-workspace-----------------------------------------------]/corpus-c"
         ],
         "elapsed_ms": 102.693125,
         "returncode": 0,
@@ -1060,7 +1060,7 @@
               "-O2",
               "-g",
               "-fsyntax-only",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c"
+              "[temporary-workspace-----------------------------------------------]/corpus.c"
             ],
             "elapsed_ms": 48.920917,
             "returncode": 0,
@@ -1080,7 +1080,7 @@
               "-O2",
               "-g",
               "-fsyntax-only",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c"
+              "[temporary-workspace-----------------------------------------------]/corpus.c"
             ],
             "elapsed_ms": 50.971042,
             "returncode": 0,
@@ -1100,7 +1100,7 @@
               "-O2",
               "-g",
               "-fsyntax-only",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c"
+              "[temporary-workspace-----------------------------------------------]/corpus.c"
             ],
             "elapsed_ms": 49.084125,
             "returncode": 0,
@@ -1120,7 +1120,7 @@
               "-O2",
               "-g",
               "-fsyntax-only",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c"
+              "[temporary-workspace-----------------------------------------------]/corpus.c"
             ],
             "elapsed_ms": 49.971291,
             "returncode": 0,
@@ -1140,7 +1140,7 @@
               "-O2",
               "-g",
               "-fsyntax-only",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c"
+              "[temporary-workspace-----------------------------------------------]/corpus.c"
             ],
             "elapsed_ms": 44.715708,
             "returncode": 0,
@@ -1160,7 +1160,7 @@
               "-O2",
               "-g",
               "-fsyntax-only",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c"
+              "[temporary-workspace-----------------------------------------------]/corpus.c"
             ],
             "elapsed_ms": 47.224625,
             "returncode": 0,
@@ -1180,7 +1180,7 @@
               "-O2",
               "-g",
               "-fsyntax-only",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c"
+              "[temporary-workspace-----------------------------------------------]/corpus.c"
             ],
             "elapsed_ms": 45.0275,
             "returncode": 0,
@@ -1208,9 +1208,9 @@
               "-std=c11",
               "-O2",
               "-g",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c",
+              "[temporary-workspace-----------------------------------------------]/corpus.c",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 93.472625,
             "returncode": 0,
@@ -1229,9 +1229,9 @@
               "-std=c11",
               "-O2",
               "-g",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c",
+              "[temporary-workspace-----------------------------------------------]/corpus.c",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 92.33025,
             "returncode": 0,
@@ -1250,9 +1250,9 @@
               "-std=c11",
               "-O2",
               "-g",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c",
+              "[temporary-workspace-----------------------------------------------]/corpus.c",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 99.078125,
             "returncode": 0,
@@ -1271,9 +1271,9 @@
               "-std=c11",
               "-O2",
               "-g",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c",
+              "[temporary-workspace-----------------------------------------------]/corpus.c",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 99.975333,
             "returncode": 0,
@@ -1292,9 +1292,9 @@
               "-std=c11",
               "-O2",
               "-g",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c",
+              "[temporary-workspace-----------------------------------------------]/corpus.c",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 92.742416,
             "returncode": 0,
@@ -1313,9 +1313,9 @@
               "-std=c11",
               "-O2",
               "-g",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c",
+              "[temporary-workspace-----------------------------------------------]/corpus.c",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 95.870167,
             "returncode": 0,
@@ -1334,9 +1334,9 @@
               "-std=c11",
               "-O2",
               "-g",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c",
+              "[temporary-workspace-----------------------------------------------]/corpus.c",
               "-o",
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 92.074125,
             "returncode": 0,
@@ -1363,9 +1363,9 @@
           "-std=c11",
           "-O2",
           "-g",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c",
+          "[temporary-workspace-----------------------------------------------]/corpus.c",
           "-o",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+          "[temporary-workspace-----------------------------------------------]/corpus-c"
         ],
         "elapsed_ms": 78.444875,
         "returncode": 0,
@@ -1380,7 +1380,7 @@
         "samples": [
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 61.852416,
             "returncode": 0,
@@ -1393,7 +1393,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 11.829458,
             "returncode": 0,
@@ -1406,7 +1406,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 11.424916,
             "returncode": 0,
@@ -1419,7 +1419,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 10.162667,
             "returncode": 0,
@@ -1432,7 +1432,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 10.037958,
             "returncode": 0,
@@ -1445,7 +1445,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 11.289583,
             "returncode": 0,
@@ -1458,7 +1458,7 @@
           },
           {
             "command": [
-              "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+              "[temporary-workspace-----------------------------------------------]/corpus-c"
             ],
             "elapsed_ms": 10.539875,
             "returncode": 0,
@@ -1482,9 +1482,9 @@
           "-std=c11",
           "-O2",
           "-g",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus.c",
+          "[temporary-workspace-----------------------------------------------]/corpus.c",
           "-o",
-          "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-bench-l9qoe4la/corpus-c"
+          "[temporary-workspace-----------------------------------------------]/corpus-c"
         ],
         "elapsed_ms": 69.13775,
         "returncode": 0,
@@ -1503,9 +1503,9 @@
     "samples": [
       {
         "command": [
-          "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+          "[temporary-workspace-------------].G2UXPl/keel",
           "test",
-          "/Users/jakecyr/code/agent-lang/examples/web_server.keel",
+          "[project]/examples/web_server.keel",
           "--cases",
           "1000",
           "--seed",
@@ -1523,9 +1523,9 @@
       },
       {
         "command": [
-          "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+          "[temporary-workspace-------------].G2UXPl/keel",
           "test",
-          "/Users/jakecyr/code/agent-lang/examples/web_server.keel",
+          "[project]/examples/web_server.keel",
           "--cases",
           "1000",
           "--seed",
@@ -1543,9 +1543,9 @@
       },
       {
         "command": [
-          "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+          "[temporary-workspace-------------].G2UXPl/keel",
           "test",
-          "/Users/jakecyr/code/agent-lang/examples/web_server.keel",
+          "[project]/examples/web_server.keel",
           "--cases",
           "1000",
           "--seed",
@@ -1563,9 +1563,9 @@
       },
       {
         "command": [
-          "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+          "[temporary-workspace-------------].G2UXPl/keel",
           "test",
-          "/Users/jakecyr/code/agent-lang/examples/web_server.keel",
+          "[project]/examples/web_server.keel",
           "--cases",
           "1000",
           "--seed",
@@ -1583,9 +1583,9 @@
       },
       {
         "command": [
-          "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+          "[temporary-workspace-------------].G2UXPl/keel",
           "test",
-          "/Users/jakecyr/code/agent-lang/examples/web_server.keel",
+          "[project]/examples/web_server.keel",
           "--cases",
           "1000",
           "--seed",
@@ -1603,9 +1603,9 @@
       },
       {
         "command": [
-          "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+          "[temporary-workspace-------------].G2UXPl/keel",
           "test",
-          "/Users/jakecyr/code/agent-lang/examples/web_server.keel",
+          "[project]/examples/web_server.keel",
           "--cases",
           "1000",
           "--seed",
@@ -1623,9 +1623,9 @@
       },
       {
         "command": [
-          "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+          "[temporary-workspace-------------].G2UXPl/keel",
           "test",
-          "/Users/jakecyr/code/agent-lang/examples/web_server.keel",
+          "[project]/examples/web_server.keel",
           "--cases",
           "1000",
           "--seed",
@@ -1651,7 +1651,7 @@
   "compiler_binary_unchanged": true,
   "service": {
     "command": [
-      "/private/tmp/keel-frozen-benchmark.G2UXPl/keel",
+      "[temporary-workspace-------------].G2UXPl/keel",
       "serve",
       "--max-cache-mib",
       "64"

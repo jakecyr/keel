@@ -23,7 +23,7 @@
     "workspace-write",
     "--skip-git-repo-check",
     "-C",
-    "/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-agent-rkkalr72",
+    "[temporary-workspace----------------------------------------------------------]",
     "--model",
     "gpt-6-astra",
     "-c",
@@ -33,7 +33,7 @@
   "events": [
     {
       "type": "thread.started",
-      "thread_id": "01a0fffc-a694-7112-8a99-1ea740c4b1e5"
+      "thread_id": "[session---------------------------]"
     },
     {
       "type": "turn.started"
@@ -87,7 +87,7 @@
       }
     }
   ],
-  "events_sha256": "2cabd3668831497c7b01f1f83a8ca4325c55342bd970118203eb739075da9437",
+  "events_sha256": "699afa5f4f2d978ab14f0a4d3ff88d36495356d89ee00f854fda31647d164476",
   "stderr": "",
   "error": null,
   "elapsed_seconds": 55.09583337500226,
@@ -365,7 +365,7 @@
                   "cases": 1,
                   "failure": {
                     "column": 12,
-                    "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                    "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                     "file_offset": 84,
                     "has_value": false,
                     "kind": "assertion_failure",
@@ -428,7 +428,7 @@
               "cases": 1,
               "failure": {
                 "column": 12,
-                "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                 "file_offset": 84,
                 "has_value": false,
                 "kind": "assertion_failure",
@@ -510,7 +510,7 @@
                   "cases": 1,
                   "failure": {
                     "column": 12,
-                    "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                    "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                     "file_offset": 360,
                     "has_value": false,
                     "kind": "assertion_failure",
@@ -530,7 +530,7 @@
                   "cases": 1,
                   "failure": {
                     "column": 12,
-                    "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                    "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                     "file_offset": 772,
                     "has_value": false,
                     "kind": "assertion_failure",
@@ -550,7 +550,7 @@
                   "cases": 1,
                   "failure": {
                     "column": 12,
-                    "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                    "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                     "file_offset": 1261,
                     "has_value": false,
                     "kind": "assertion_failure",
@@ -570,7 +570,7 @@
                   "cases": 1,
                   "failure": {
                     "column": 12,
-                    "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                    "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                     "file_offset": 1755,
                     "has_value": false,
                     "kind": "assertion_failure",
@@ -612,7 +612,7 @@
               "cases": 1,
               "failure": {
                 "column": 12,
-                "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                 "file_offset": 360,
                 "has_value": false,
                 "kind": "assertion_failure",
@@ -631,7 +631,7 @@
               "cases": 1,
               "failure": {
                 "column": 12,
-                "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                 "file_offset": 772,
                 "has_value": false,
                 "kind": "assertion_failure",
@@ -650,7 +650,7 @@
               "cases": 1,
               "failure": {
                 "column": 12,
-                "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                 "file_offset": 1261,
                 "has_value": false,
                 "kind": "assertion_failure",
@@ -669,7 +669,7 @@
               "cases": 1,
               "failure": {
                 "column": 12,
-                "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                 "file_offset": 1755,
                 "has_value": false,
                 "kind": "assertion_failure",
@@ -716,7 +716,7 @@
                   "cases": 1,
                   "failure": {
                     "column": 12,
-                    "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                    "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                     "file_offset": 84,
                     "has_value": false,
                     "kind": "assertion_failure",
@@ -736,7 +736,7 @@
                   "cases": 1,
                   "failure": {
                     "column": 12,
-                    "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                    "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                     "file_offset": 386,
                     "has_value": false,
                     "kind": "assertion_failure",
@@ -756,7 +756,7 @@
                   "cases": 1,
                   "failure": {
                     "column": 12,
-                    "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                    "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                     "file_offset": 814,
                     "has_value": false,
                     "kind": "assertion_failure",
@@ -776,7 +776,7 @@
                   "cases": 1,
                   "failure": {
                     "column": 12,
-                    "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                    "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                     "file_offset": 1288,
                     "has_value": false,
                     "kind": "assertion_failure",
@@ -796,7 +796,7 @@
                   "cases": 1,
                   "failure": {
                     "column": 12,
-                    "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                    "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                     "file_offset": 1799,
                     "has_value": false,
                     "kind": "assertion_failure",
@@ -831,7 +831,7 @@
               "cases": 1,
               "failure": {
                 "column": 12,
-                "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                 "file_offset": 84,
                 "has_value": false,
                 "kind": "assertion_failure",
@@ -850,7 +850,7 @@
               "cases": 1,
               "failure": {
                 "column": 12,
-                "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                 "file_offset": 386,
                 "has_value": false,
                 "kind": "assertion_failure",
@@ -869,7 +869,7 @@
               "cases": 1,
               "failure": {
                 "column": 12,
-                "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                 "file_offset": 814,
                 "has_value": false,
                 "kind": "assertion_failure",
@@ -888,7 +888,7 @@
               "cases": 1,
               "failure": {
                 "column": 12,
-                "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                 "file_offset": 1288,
                 "has_value": false,
                 "kind": "assertion_failure",
@@ -907,7 +907,7 @@
               "cases": 1,
               "failure": {
                 "column": 12,
-                "file": "/private/var/folders/bb/kxz5tr054xz1988ss43gh7hh0000gn/T/keel-efficiency-oracle-8n9z5se1/generated_tests.keel",
+                "file": "[temporary-workspace-------------------------------------------------------------------]/generated_tests.keel",
                 "file_offset": 1799,
                 "has_value": false,
                 "kind": "assertion_failure",
@@ -944,5 +944,9 @@
     "token budget exceeded"
   ],
   "accepted": false,
-  "integrity_sha256": "c110828f7adb168f9b088b757f72ec88678dc44d0b5b40cb91983e0dc6048522"
+  "publication_redactions": {
+    "original_record_sha256": "c110828f7adb168f9b088b757f72ec88678dc44d0b5b40cb91983e0dc6048522",
+    "original_events_sha256": "2cabd3668831497c7b01f1f83a8ca4325c55342bd970118203eb739075da9437"
+  },
+  "integrity_sha256": "8f620f800b7fcd6839d3ac9a5e5f592e22cd9bffe7ba90dcdbe8a18c7e41d61a"
 }

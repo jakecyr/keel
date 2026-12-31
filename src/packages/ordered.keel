@@ -1,0 +1,25 @@
+package ordered {
+    pub fn frequency(xs: read List<Int>, key: Int) -> Int {
+        let start = list.lower_bound(xs, key)
+        if key == 9223372036854775807 { return list.len(xs) - start }
+        return list.lower_bound(xs, key + 1) - start
+    }
+
+    pub fn contains(xs: read List<Int>, key: Int) -> Bool {
+        let at = list.lower_bound(xs, key)
+        if at == list.len(xs) { return false }
+        return list.at(xs, at) == key
+    }
+
+    pub fn unique(xs: read List<Int>) -> List<Int> {
+        var items = list.clone(xs)
+        list.sort(edit items)
+        var out = []
+        for item in items {
+            if list.len(out) == 0 || list.at(out, list.len(out) - 1) != item {
+                list.push(edit out, item)
+            }
+        }
+        return out
+    }
+}
